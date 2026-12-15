@@ -1,3 +1,5 @@
+import {weeks} from "./curriculum";
+import {Planner,Tutor,Practice,MathText} from "./Study";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Markdown from "react-markdown";
@@ -653,7 +655,7 @@ const dayStatusLabels: Record<DayStatus, string> = {
   planned: "待学习", learning: "学习中", submitted: "已提交", completed: "已完成", review: "需要复习",
 };
 
-function Academy() {
+function Academy({start}:{start:(id:string)=>void}) {
   const [courses, setCourses] = useState<Array<Pick<AcademyCourse, "id" | "title" | "kind" | "status" | "target_date" | "updated_at"> & {day_count:number;completed_days:number}>>([]);
   const [selectedId, setSelectedId] = useState("");
   const [course, setCourse] = useState<AcademyCourse | null>(null);
@@ -809,6 +811,7 @@ function Academy() {
       </div>
       {error && <div className="academy-alert" role="alert">{error}</div>}
       {message && <div className="academy-message" role="status">{message}</div>}
+      <Planner start={start}/>
       <div className="academy-layout">
         <aside className="course-rail">
           <div className="course-rail-heading"><strong>MY COURSES</strong><span>{courses.length}</span></div>
@@ -905,7 +908,7 @@ function Academy() {
           )}
         </section>
       </div>
-      <p className="academy-storage-note">LOCAL MARKDOWN STORAGE · .mathnb/academy/courses/ · AI syllabus generation is the next integration step.</p>
+      <p className="academy-storage-note">LOCAL MARKDOWN STORAGE · .mathnb/academy/courses/</p>
     </main>
   );
 }
@@ -987,9 +990,9 @@ function Classroom({ onOpenNotebook, onOpenAcademy }: { onOpenNotebook: () => vo
           <section className="classroom-content">
             {!course || !selectedDay ? <div className="academy-empty large-empty"><h2>还没有可学习的单元</h2><p>先在课程学院添加 Day 001。</p></div> : <>
               <div className="classroom-title-row"><div><div className="form-eyebrow">{course.title.toUpperCase()} · DAY {String(selectedDay.number).padStart(3,"0")}</div><h2>{selectedDay.title}</h2></div><span className={"day-status status-"+selectedDay.status}>{dayStatusLabels[selectedDay.status]}</span></div>
-              <section className="classroom-section"><div className="classroom-section-label">01 · LEARNING OBJECTIVES</div><h3>今天要学什么</h3><p>{selectedDay.topics || "尚未填写知识点。请在课程学院中补充今天的学习目标。"}</p></section>
+              <section className="classroom-section"><div className="classroom-section-label">01 · LEARNING OBJECTIVES</div><h3>今天要学什么</h3><MathText text={selectedDay.topics}/></section>
               <section className="classroom-section"><div className="classroom-section-label">02 · READING</div><h3>教材阅读</h3><p>{selectedDay.reading || "尚未指定教材章节与页码。"}</p></section>
-              <section className="classroom-section"><div className="classroom-section-label">03 · ASSIGNMENT</div><h3>今日作业</h3><div className="assignment-copy">{selectedDay.assignment || "尚未布置作业。"}</div><button className="quiet-button" onClick={onOpenNotebook}>打开数学笔记本完成作业 →</button></section>
+              <section className="classroom-section"><div className="classroom-section-label">03 · ASSIGNMENT</div><h3>今日作业</h3><div className="assignment-copy"><MathText text={selectedDay.assignment}/></div><button className="quiet-button" onClick={onOpenNotebook}>打开数学笔记本完成作业 →</button></section>
               <section className="classroom-section classroom-notes"><div className="classroom-section-label">04 · LEARNING JOURNAL</div><h3>我的学习记录</h3><textarea rows={8} value={notes} onChange={(e)=>setNotes(e.target.value)} placeholder="记录今天理解的定义、证明思路、卡住的问题，以及需要向 AI 提问的内容…"/><div className="classroom-actions"><button className="quiet-button" onClick={()=>saveDay({notes})} disabled={saving}>{saving?"保存中…":"保存学习记录"}</button><button className="welcome-action" onClick={()=>saveDay({notes,status:"completed"})} disabled={saving}>{saving?"保存中…":"标记今天已完成"}</button></div></section>
             </>}
           </section>
@@ -1014,7 +1017,7 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
   const [mode, setMode] = useState<WorkMode>("assist");
   const [noteView, setNoteView] = useState<"edit" | "preview">("edit");
   const [readerOpen, setReaderOpen] = useState(false);
-  const [question, setQuestion] = useState("");
+
   const [selectedText, setSelectedText] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -1033,7 +1036,8 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
       ]);
       if(!alive)return;
       setCourses(rows.filter((row)=>row.status!=="archived"));
-      const firstCourse=rows.find((row)=>row.status==="active")||rows.find((row)=>row.status!=="archived");
+      const firstCourse=rows.find(row=>row.id===sessionStorage.getItem("newCourse"))||rows.find((row)=>row.status==="active")||rows.find((row)=>row.status!=="archived");
+      sessionStorage.removeItem("newCourse");
       if(firstCourse)setCourseId(firstCourse.id);
       setProject(doc);
       const textBlock = doc.blocks.find((block)=>block.type==="text"&&block.kind==="study-note");
@@ -1191,9 +1195,10 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
               {day?<div className="study-assignment">
                 <div className="study-day-heading"><span>DAY {String(day.number).padStart(3,"0")}</span><span className={"day-status status-"+day.status}>{dayStatusLabels[day.status]}</span></div>
                 <h3>{day.title}</h3>
-                <div className="study-task-block"><strong>今日知识点</strong><p>{day.topics||"课程学院尚未填写今日知识点。"}</p></div>
+                <div className="study-task-block"><strong>今日知识点</strong><MathText text={day.topics}/></div>
                 <div className="study-task-block"><strong>教材阅读</strong><p>{day.reading||"尚未指定教材章节与页码。"}</p></div>
-                <div className="study-task-block assignment-task"><strong>ASSIGNMENT</strong><p>{day.assignment||"尚未布置作业。"}</p></div>
+                <div className="study-task-block assignment-task"><strong>ASSIGNMENT</strong><MathText text={day.assignment}/></div>
+                <Practice original={day.assignment===weeks[0].days[0].assignment} key={day.id} number={day.number} standard={course.title.startsWith("应用与计算数学 × LaTeX")} append={v=>{setNote(n=>n+v);setDirty(true);setNoteView("edit")}}/>
                 <div className="study-handwriting">
                   <div className="study-handwriting-head"><strong>手写作业区</strong><span>触控笔 / 鼠标 / 触控板</span></div>
                   {inkValue?<InkEditor value={inkValue} onChange={updateInk}/>:<div className="study-handwriting-empty"><span>✎</span><p>为 Day {String(day.number).padStart(3,"0")} 创建独立手写页，笔迹不会与其他学习日混在一起。</p><button onClick={addHandwriting}>＋ 创建本日手写页</button></div>}
@@ -1201,7 +1206,7 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
                 <button className="study-complete-button" onClick={async()=>{
                   if(!course)return;
                   const days=course.days.map((item)=>item.id===day.id?{...item,status:"completed" as DayStatus}:item);
-                  try{const saved=await api<AcademyCourse>("academy/course",{...course,days});setCourse(saved);setMessage("已将今天标记为完成。");}
+                  try{const saved=await api<AcademyCourse>("academy/course",{...course,days});setCourse(saved);const next=saved.days.find(d=>d.status==="planned"||d.status==="learning");if(next)setDayId(next.id);setMessage(next?"已完成，已打开下一课。":"已完成。");}
                   catch(e){setError(String(e));}
                 }}>标记今日学习完成</button>
               </div>:<div className="study-empty">这门课程还没有逐日学习计划。<button onClick={onOpenAcademy}>前往课程学院添加 →</button></div>}
@@ -1213,7 +1218,7 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
         <section className="study-panel assistant-panel">
           <div className="study-panel-heading">
             <div><div className="study-kicker">03 / AI TUTOR</div><h2>AI 助教</h2></div>
-            <span className="assistant-status"><i/>待接入</span>
+            <span className="assistant-status"><i/>按需发送</span>
           </div>
           <div className="assistant-context">
             <span>当前上下文</span>
@@ -1221,18 +1226,8 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
             <small>{day?("Day "+day.number+" · "+day.title):"选择课程后可建立学习上下文"}</small>
             {selectedText&&<blockquote className="assistant-selection">教材选区：{selectedText}</blockquote>}
           </div>
-          <div className="assistant-conversation">
-            <div className="assistant-welcome-mark">∑</div>
-            <h3>让问题从这里开始</h3>
-            <p>未来的助教会结合当前课程、今日知识点、笔记和教材选区回答，而不是只进行无上下文的聊天。</p>
-            <div className="assistant-capabilities">
-              <span>概念解释</span><span>证明推导</span><span>作业讨论</span><span>错因分析</span>
-            </div>
-          </div>
-          <div className="assistant-compose">
-            <textarea rows={3} value={question} onChange={(e)=>setQuestion(e.target.value)} placeholder="写下你在学习中遇到的问题……"/>
-            <div><small>AI 服务尚未配置；此处暂不发送或模拟回答。</small><button disabled title="AI 接口尚未接入">发送 ↗</button></div>
-          </div>
+          <Tutor key={day?.id||"none"} courseId={course?.id||""} dayId={day?.id||""} selection={selectedText}
+            context={day&&course?[course.title,course.current_level,day.title,day.topics,day.reading,day.assignment].join("\n"):""}/>
           <div className={"study-reader "+(readerOpen?"is-open":"")} ref={readerRef}>
             <div className="study-reader-heading">
               <div><div className="study-kicker">04 / TEXTBOOK LINK</div><strong>教材联动 · 划词阅读</strong></div>
@@ -1243,7 +1238,7 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
             </div>
             {readerOpen&&<>
               {readerBlock&&project?<Reader block={readerBlock} onChange={updateReader} onQuoteSelected={setSelectedText}/>:<div className="study-reader-empty"><p>当前文档还没有关联 PDF / EPUB 教材。</p><button onClick={onOpenNotebook}>在数学笔记中添加教材引用</button></div>}
-              <p className="study-reader-note">支持 PDF / EPUB 阅读、页码或章节位置保存和摘录；AI 划词讲解尚未接入。</p>
+              <p className="study-reader-note">支持 PDF / EPUB 阅读、页码或章节位置保存和摘录；可勾选教材选区向助教提问。</p>
             </>}
           </div>
         </section>
@@ -1315,7 +1310,7 @@ function App() {
             <span className="topbar-date">MATHEMATICS · LEARNING · RESEARCH</span>
           </div>
         </div>
-        {active === "notebook" ? <DocumentEditor /> : active === "academy" ? <Academy /> : active === "classroom" ? <Classroom onOpenNotebook={() => setActive("notebook")} onOpenAcademy={() => setActive("academy")} /> : active === "workbench" ? <StudyWorkbench onOpenNotebook={() => setActive("notebook")} onOpenAcademy={() => setActive("academy")} /> : active === "home" ? (
+        {active === "notebook" ? <DocumentEditor /> : active === "academy" ? <Academy start={id=>{sessionStorage.setItem("newCourse",id);setActive("workbench")}} /> : active === "classroom" ? <Classroom onOpenNotebook={() => setActive("notebook")} onOpenAcademy={() => setActive("academy")} /> : active === "workbench" ? <StudyWorkbench onOpenNotebook={() => setActive("notebook")} onOpenAcademy={() => setActive("academy")} /> : active === "home" ? (
           <main className="dashboard-page">
             <section className="welcome-panel">
               <div>
@@ -1375,7 +1370,7 @@ function App() {
                 <button className="summary-open" onClick={() => setActive("notebook")}>打开文档 →</button>
               </> : <div className="summary-empty">{summaryError ? "当前文档尚未连接或需要登录。进入数学笔记即可打开现有工作台。" : "正在读取当前本地项目…"}</div>}
             </section>
-            <p className="dashboard-footnote">综合学习工作台已整合课程日程、Markdown/LaTeX 笔记、手写画布与 PDF/EPUB 阅读。AI 模型对话、教材 AI 导读和自动批改仍待接入。</p>
+            <p className="dashboard-footnote">综合学习工作台已整合课程日程、Markdown/LaTeX 笔记、手写画布与 PDF/EPUB 阅读。可配置模型讲课与答疑。</p>
           </main>
         ) : (
           <main className="module-placeholder">
