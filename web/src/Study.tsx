@@ -349,18 +349,30 @@ type Entry = {
 };
 export function Tutor({
   context,
+  attempt,
+  exam,
   selection,
   courseId,
   dayId,
 }: {
   context: string;
+  attempt: string;
+  exam: boolean;
   selection: string;
   courseId: string;
   dayId: string;
 }) {
   const ai = useModel();
   const [question, setQuestion] = useState("");
-  const [task, setTask] = useState("lesson");
+  const [task, setTask] = useState(exam ? "exam" : "hint");
+  const [level, setLevel] = useState(
+    () => localStorage.getItem("tutor-depth") || "竞赛",
+  );
+  const [share, setShare] = useState(false);
+  useEffect(() => {
+    setShare(false);
+    setFollow(false);
+  }, [context]);
   const [include, setInclude] = useState(true);
   const [quote, setQuote] = useState(false);
   useEffect(() => setQuote(false), [selection]);
@@ -374,11 +386,23 @@ export function Tutor({
         .then(setHistory)
         .catch((e) => setWarning(String(e)));
   }, [path, dayId]);
+  const defaults: Record<string, string> = {
+    lesson: "请讲授这个主题。",
+    hint: "请只提示下一步。",
+    challenge: "请出一道同主题的进阶变式。",
+    review: "请检查附上的推导。",
+    exam: "请按原题出卷。",
+  };
+  const questionText = question.trim() || defaults[task] || "";
   const prompt = [
-    include ? context : "",
+    "教学深度：" + level,
+    include && context ? "当前题目与环节：" + context : "",
+    share && attempt ? "学生推导：" + attempt : "",
     quote ? selection : "",
-    follow ? history[0]?.answer : "",
-    question.trim() || (task === "lesson" ? "请开始讲课。" : ""),
+    follow && history[0]
+      ? "上次提问：" + history[0].question + "\n上次回答：" + history[0].answer
+      : "",
+    questionText,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -386,7 +410,7 @@ export function Tutor({
     const r = await ai.send(task, prompt);
     if (!r) return;
     const item = {
-      question: question || "请开始讲课。",
+      question: questionText,
       answer: r.answer,
       task,
       model: ai.model,
@@ -404,14 +428,36 @@ export function Tutor({
   return (
     <div className="study-kit tutor">
       {ai.panel}
+      <label className="level">
+        授课深度
+        <select
+          value={level}
+          onChange={(e) => {
+            setLevel(e.target.value);
+            localStorage.setItem("tutor-depth", e.target.value);
+          }}
+        >
+          <option>竞赛</option>
+          <option>本科推导</option>
+          <option>补先修</option>
+        </select>
+      </label>
       <select
         aria-label="助教任务"
         value={task}
         onChange={(e) => setTask(e.target.value)}
       >
-        <option value="lesson">讲授本课</option>
-        <option value="ask">概念与推导答疑</option>
-        <option value="review">检查我的解答</option>
+        {exam ? (
+          <option value="exam">闭卷 · 仅出题</option>
+        ) : (
+          <>
+            <option value="hint">只提示下一步</option>
+            <option value="lesson">专题精讲</option>
+            <option value="challenge">加难 · 出一道变式</option>
+          </>
+        )}
+        {!exam && <option value="ask">概念与推导答疑</option>}
+        <option value="review">{exam ? "交卷后批改" : "定位首个错误"}</option>
       </select>
       <textarea
         aria-label="提问"
@@ -420,6 +466,16 @@ export function Tutor({
         onChange={(e) => setQuestion(e.target.value)}
         placeholder={task === "lesson" ? "授课要求" : "问题或解答"}
       />
+      {attempt && (
+        <label>
+          <input
+            type="checkbox"
+            checked={share}
+            onChange={(e) => setShare(e.target.checked)}
+          />
+          附上我的推导（{attempt.length} 字符）
+        </label>
+      )}
       {context && (
         <label>
           <input
@@ -427,7 +483,7 @@ export function Tutor({
             checked={include}
             onChange={(e) => setInclude(e.target.checked)}
           />
-          附上基础与本课内容
+          附上当前题目与环节
         </label>
       )}
       {selection && (
@@ -458,7 +514,10 @@ export function Tutor({
         className="primary"
         disabled={
           !ai.enabled ||
-          (!question.trim() && (task !== "lesson" || !include || !context))
+          (!question.trim() &&
+            (task === "review"
+              ? !share || !attempt.trim()
+              : task === "ask" || !include || !context))
         }
         onClick={submit}
       >

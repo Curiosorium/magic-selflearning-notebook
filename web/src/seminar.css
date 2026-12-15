@@ -1,0 +1,75 @@
+.seminar {
+  line-height: 1.8;
+  font-size: 14px;
+  color: #222;
+}
+.seminar nav,
+.seminar .coeff {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 8px 0 14px;
+}
+.seminar nav button,
+.seminar .coeff button {
+  margin: 0;
+  flex: 1;
+  padding: 6px 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.seminar button[aria-pressed="true"],
+.seminar button.dark {
+  color: #fff;
+  background: #191919;
+  border-color: #191919;
+}
+.seminar .choice {
+  width: 100%;
+  text-align: left;
+  padding: 4px 14px;
+}
+.seminar .choice p {
+  margin: 6px 0;
+  color: inherit;
+}
+.seminar .choice[aria-pressed="true"] {
+  color: #111;
+  background: #eee;
+  border-color: #222;
+}
+.seminar h4 {
+  font-size: 17px;
+  margin: 14px 0;
+}
+.seminar .coeff strong {
+  display: block;
+  font-size: 16px;
+}
+.seminar .lecture p,
+.seminar > p {
+  font-size: 15px;
+  line-height: 1.85;
+}
+.seminar .lecture {
+  overflow-wrap: anywhere;
+}
+.seminar [role="status"] {
+  margin: 12px 0;
+  padding: 10px 12px;
+  background: #f4f4f4;
+  border-left: 2px solid #333;
+}
+.seminar label {
+  margin-top: 12px;
+}
+.seminar .first-lesson button {
+  width: auto;
+}
+.seminar pre {
+  padding: 12px;
+  background: #f5f5f5;
+}
+.tutor .level {
+  font-weight: 600;
+}
