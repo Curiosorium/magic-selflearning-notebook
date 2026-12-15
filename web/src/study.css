@@ -1,14 +1,14 @@
 .study-kit {
   font-size: 13px;
   line-height: 1.75;
-  color: #37544b;
+  color: #393939;
   overflow-wrap: anywhere;
   min-width: 0;
 }
 .study-kit.planner {
   margin: 0 0 22px;
-  background: #f2f6ee;
-  border: 1px solid #d8e2d4;
+  background: #f4f4f4;
+  border: 1px solid #dddddd;
   border-radius: 12px;
   padding: 15px 20px;
 }
@@ -18,7 +18,7 @@
   padding: 6px 0;
 }
 .study-kit details {
-  border-top: 1px solid #dce5dc;
+  border-top: 1px solid #e1e1e1;
   padding: 5px 0;
 }
 .study-kit label {
@@ -32,7 +32,7 @@
   font: inherit;
   color: inherit;
   background: white;
-  border: 1px solid #ccdacf;
+  border: 1px solid #d5d5d5;
   padding: 7px 9px;
   border-radius: 6px;
   margin: 6px 0;
@@ -43,7 +43,7 @@
   width: auto;
 }
 .study-kit button.primary {
-  background: #285645;
+  background: #363636;
   color: white;
   padding: 9px 16px;
 }
@@ -52,7 +52,7 @@
   opacity: 0.5;
 }
 .study-kit [role="alert"] {
-  color: #963d2a;
+  color: #424242;
 }
 .study-kit pre {
   white-space: pre-wrap;
@@ -72,7 +72,7 @@
 }
 .lecture pre {
   overflow: auto;
-  background: #f6f7f4;
+  background: #f6f6f6;
   padding: 10px;
 }
 .study-controls {

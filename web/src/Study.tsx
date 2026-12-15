@@ -8,7 +8,6 @@ import { api } from "./types";
 import { weeks, formulaFor, sourceUrl, type Unit } from "./curriculum";
 import "./study.css";
 
-type Provider = { id: string; host: string; ready: boolean; model: string };
 export function MathText({ text }: { text: string }) {
   return (
     <div className="lecture">
@@ -24,98 +23,134 @@ export function MathText({ text }: { text: string }) {
   );
 }
 
+const presets: Record<string, { base: string; model: string }> = {
+  OpenAI: { base: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  DeepSeek: { base: "https://api.deepseek.com", model: "" },
+  自定义: { base: "", model: "" },
+};
+// In-memory only. Never serialize credentials into lesson records or storage.
+let session = {
+  provider: "OpenAI",
+  ...presets.OpenAI,
+  key: "",
+  verified: false,
+};
 function useModel() {
-  const [rows, setRows] = useState<Provider[]>([]);
-  const [provider, setProvider] = useState("");
-  const [model, setModel] = useState("");
+  const [config, setConfig] = useState(session);
+  const { provider, base, model, key, verified } = config;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [verified, verify] = useState(false);
-  useEffect(() => {
-    api<Provider[]>("tutor/providers")
-      .then((list) => {
-        setRows(list);
-        const first = list.find((x) => x.ready) || list[0];
-        if (first) {
-          setProvider(first.id);
-          setModel(first.model);
-        }
-      })
-      .catch((e) => setError(String(e)));
-  }, []);
-  const current = rows.find((x) => x.id === provider);
-  const enabled = current?.ready && model.trim() && !busy;
+  const enabled = !!(base.trim() && model.trim() && key.trim() && !busy);
+  function change(values: Partial<typeof config>) {
+    session = { ...config, verified: false, ...values };
+    setConfig(session);
+    setError("");
+  }
   async function send(task: string, prompt: string) {
+    if (!enabled) return;
     setBusy(true);
     setError("");
     try {
+      if (!/^https:\/\//i.test(base.trim()))
+        throw Error("服务地址需以 https:// 开头");
+      if (model.includes("://")) throw Error("请将网址填入服务地址");
       const r = await api<{ days: Unit[]; answer: string }>("tutor", {
         task,
         prompt,
         provider,
-        model,
+        model: model.trim(),
+        base: base.trim(),
+        key: key.trim(),
       });
-      verify(true);
+      if (session === config) change({ verified: true });
       return r;
     } catch (e) {
-      setError(String(e));
-      verify(false);
+      if (session === config) change({ verified: false });
+      setError(String(e).replace(/^Error: /, ""));
     } finally {
       setBusy(false);
     }
   }
   const panel = (
     <div className="model">
-      <div className="study-controls">
-        <select
-          aria-label="服务商"
-          disabled={busy}
-          value={provider}
-          onChange={(e) => {
-            setProvider(e.target.value);
-            setModel(rows.find((x) => x.id === e.target.value)?.model || "");
-            verify(false);
-          }}
-        >
-          {rows.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.id} · {row.ready ? "已配置" : "未配置"}
-            </option>
-          ))}
-        </select>
-        <input
-          aria-label="模型 ID"
-          placeholder="模型 ID"
-          disabled={busy}
-          value={model}
-          onChange={(e) => {
-            setModel(e.target.value);
-            verify(false);
-          }}
-        />
-        <button
-          type="button"
-          disabled={!enabled}
-          onClick={() => send("test", "OK")}
-        >
-          {verified ? "已连接" : "测试连接"}
-        </button>
-      </div>
-      <small>{current?.host} · 每次请求（含测试）可能计费</small>
-      {!current?.ready && (
-        <details>
-          <summary>如何在本机接入密钥？</summary>停止服务，在仓库目录运行 bash
-          scripts/study.sh。按提示在终端输入密钥，输入时不显示字符。请勿粘贴到网页。详见
-          README。
-        </details>
-      )}
-      {busy && <p role="status">正在等待模型回复…</p>}
+      <details open={!verified}>
+        <summary>API 设置 · {verified ? "已连接" : provider}</summary>
+        <fieldset disabled={busy}>
+          <label>
+            服务商
+            <select
+              value={provider}
+              onChange={(e) =>
+                change({
+                  provider: e.target.value,
+                  ...presets[e.target.value],
+                  key: "",
+                })
+              }
+            >
+              {Object.keys(presets).map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            服务地址 · Base URL
+            <input
+              type="url"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="https://…/v1"
+              value={base}
+              onChange={(e) =>
+                change({ base: e.target.value, provider: "自定义", key: "" })
+              }
+            />
+          </label>
+          <label>
+            模型 · Model ID
+            <input
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="模型名称"
+              value={model}
+              onChange={(e) => change({ model: e.target.value })}
+            />
+          </label>
+          <label>
+            API Key · 仅本页内存
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="API Key"
+              value={key}
+              onChange={(e) => change({ key: e.target.value })}
+            />
+          </label>
+          <div className="row-actions">
+            <button
+              type="button"
+              disabled={!enabled}
+              onClick={() => send("test", "OK")}
+            >
+              测试连接
+            </button>
+            <button
+              type="button"
+              disabled={!key}
+              onClick={() => change({ key: "" })}
+            >
+              清除密钥
+            </button>
+          </div>
+        </fieldset>
+      </details>
+      {busy && <p role="status">请求中…</p>}
       {error && <p role="alert">{error}</p>}
     </div>
   );
   return { panel, send, enabled, busy, model, provider };
 }
-
 export function Planner({ start }: { start: (id: string) => void }) {
   const [level, setLevel] = useState("会基础 Python，从求和符号和 LaTeX 入门");
   const [hours, setHours] = useState(10);
@@ -234,10 +269,7 @@ export function Planner({ start }: { start: (id: string) => void }) {
           恢复本周原稿
         </button>
       )}
-      <p>
-        请逐周核对 AI 草案。确认后创建独立课程，共 96
-        课。离开页面会丢弃未确认草案。
-      </p>
+      <p>96 课 · 未确认草案离开后丢弃</p>
       <button
         className="primary"
         disabled={ai.busy || saving || hours < 1 || hours > 60}
@@ -386,11 +418,7 @@ export function Tutor({
         rows={4}
         value={question}
         onChange={(e) => setQuestion(e.target.value)}
-        placeholder={
-          task === "lesson"
-            ? "可补充要求，例如从零解释每个符号"
-            : "输入问题或你的解题过程"
-        }
+        placeholder={task === "lesson" ? "授课要求" : "问题或解答"}
       />
       {context && (
         <label>
@@ -436,10 +464,6 @@ export function Tutor({
       >
         发送给助教 ↗
       </button>
-      <p>
-        {dayId ? "问答按学习日保存在本地。" : "未选学习日，问答仅本次显示。"}
-        请核对 AI 推导。
-      </p>
       {warning && <p role="alert">{warning}</p>}
       {history.map((h, i) => (
         <details key={h.time} open={i === 0}>

@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import DEMO_VERSION
-from . import tutor
+from . import tutor, local_notes
 from .academy import AcademyService
 from .service import MAX_BYTES, Conflict, DocumentService
 
@@ -33,6 +33,7 @@ class WorkbenchServer(ThreadingHTTPServer):
     def __init__(self, address, service, *, compute=True, token=""):
         self.service = service
         self.academy = AcademyService(service.store.root)
+        self.notes = local_notes.Notes(service.store.root.resolve())
         self.compute = compute
         self.token = token
         self.session_token = secrets.token_urlsafe(32)
@@ -225,7 +226,14 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(content)
             if not isinstance(payload, dict):
                 raise TypeError("Expected object")
-            if route == "/api/tutor":
+            if route.startswith("/api/notes/"):
+                if (self.server.server_address[0] not in ("127.0.0.1", "::1")
+                        or self.client_address[0] not in ("127.0.0.1", "::1")
+                        or not origin or urlparse(origin).hostname not in ("localhost", "127.0.0.1", "::1")):
+                    self.reply(403, {"error": "仅限本机使用"})
+                    return
+                self.reply(200, self.server.notes.run(route.split("/")[-1], payload))
+            elif route == "/api/tutor":
                 self.reply(200, tutor.respond(payload))
             elif route == "/api/tutor/history":
                 self.reply(201, self.server.academy.tutor_history(payload["courseId"], payload["dayId"], payload))

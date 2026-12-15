@@ -336,7 +336,7 @@ function DocumentEditor() {
         </div>
       </header>
       <main>
-        {!compute && <p className="notice">计算已关闭。正文、手写、图形和引用仍可编辑与保存。</p>}
+        {!compute && <p className="notice">计算已关闭</p>}
         {error && (
           <div role="alert" className="error">
             {error}
@@ -623,7 +623,7 @@ function DocumentEditor() {
         )}
       </main>
       <footer>
-        Markdown 与原始资产是文档本体。Python 仅在主动运行时参与计算。{" "}
+
         <a href="/third-party-notices.txt">开源组件许可</a>
       </footer>
     </>
@@ -805,8 +805,8 @@ function Academy({start}:{start:(id:string)=>void}) {
   return (
     <main className="academy-page">
       <div className="academy-heading">
-        <div><div className="eyebrow">PLAN · ORGANIZE · LEARN</div><h1>课程学院</h1>
-          <p>把竞赛考纲、教材和每日学习任务组织成一门可持续推进的课程。</p></div>
+        <div><h1>课程学院</h1>
+          </div>
         <button className="welcome-action" onClick={() => {setCreating(true);setSelectedId("");setCourse(null);setError("");}}>＋ 新建学习项目</button>
       </div>
       {error && <div className="academy-alert" role="alert">{error}</div>}
@@ -816,7 +816,7 @@ function Academy({start}:{start:(id:string)=>void}) {
         <aside className="course-rail">
           <div className="course-rail-heading"><strong>MY COURSES</strong><span>{courses.length}</span></div>
           {loading && <p className="academy-muted">正在读取本地课程…</p>}
-          {!loading && courses.length === 0 && <p className="academy-muted">还没有课程项目。创建第一门课程吧。</p>}
+          {!loading && courses.length === 0 && <p className="academy-muted">暂无课程</p>}
           {courses.map((item) => (
             <button key={item.id} className={"course-list-item " + (selectedId === item.id ? "selected" : "")}
               onClick={() => {setCreating(false);setSelectedId(item.id);setMessage("");}}>
@@ -832,7 +832,7 @@ function Academy({start}:{start:(id:string)=>void}) {
             <form className="academy-form" onSubmit={createCourse}>
               <div className="form-eyebrow">NEW LEARNING PROJECT</div>
               <h2>建立一门新课程</h2>
-              <p className="academy-muted">先记录目标、基础和书目。教学大纲可以随后导入或由 AI 起草，再由你审核。</p>
+
               <label>课程 / 竞赛名称<input autoFocus required value={createDraft.title} onChange={(e)=>setCreateDraft({...createDraft,title:e.target.value})} placeholder="例如：计算数学竞赛备考" /></label>
               <div className="academy-form-grid">
                 <label>项目类型<select value={createDraft.kind} onChange={(e)=>setCreateDraft({...createDraft,kind:e.target.value as CourseKind})}>
@@ -866,7 +866,7 @@ function Academy({start}:{start:(id:string)=>void}) {
                 <label className="wide-field">考纲与课程大纲（Markdown）<textarea className="syllabus-editor" rows={9} value={course.overview} onChange={(e)=>updateCourse("overview",e.target.value)} placeholder="# Syllabus&#10;&#10;在这里整理考纲、章节安排和阶段目标。"/></label>
               </div>
               <section className="syllabus-import">
-                <div className="syllabus-import-heading"><div><div className="form-eyebrow">SOURCE IMPORT · REVIEW REQUIRED</div><h3>导入考试大纲</h3><p>粘贴考纲文本。系统会保留原文，并按章节标题和列表结构提取知识条目；不会自动补写缺失内容。</p></div><span className="source-stamp">ORIGINAL KEPT</span></div>
+                <div className="syllabus-import-heading"><div><div className="form-eyebrow">SOURCE IMPORT · REVIEW REQUIRED</div><h3>导入考试大纲</h3></div><span className="source-stamp">ORIGINAL KEPT</span></div>
                 <label>考纲原文<textarea rows={6} value={syllabusText} onChange={(e)=>{setSyllabusText(e.target.value);setSyllabusResult(null);}} placeholder={"例如：\n第一章 数学分析\n1. 极限与连续\n2. 微分中值定理\n第二章 线性代数\n1. 矩阵与线性方程组"}/></label>
                 <div className="syllabus-import-actions"><button className="quiet-button" onClick={importSyllabus} disabled={importingSyllabus || !syllabusText.trim()}>{importingSyllabus ? "正在归档与解析…" : "保存文本并解析"}</button><label className="pdf-import-control">选择 PDF 考纲<input type="file" accept="application/pdf,.pdf" disabled={importingSyllabus} onChange={(e)=>{const file=e.currentTarget.files?.[0];if(file) void importSyllabusPdf(file);e.currentTarget.value="";}}/></label>{syllabusResult && <button className="welcome-action" onClick={appendParsedSyllabus}>加入课程大纲</button>}</div>
                 {syllabusResult && <div className="syllabus-preview">
@@ -883,7 +883,7 @@ function Academy({start}:{start:(id:string)=>void}) {
                 <label>Assignment<textarea rows={3} value={dayDraft.assignment} onChange={(e)=>setDayDraft({...dayDraft,assignment:e.target.value})} placeholder="证明题、计算题、编程题或建模任务…"/></label>
                 <button className="welcome-action" disabled={saving}>{saving ? "正在创建…" : "创建学习日"}</button>
               </form>}
-              {course.days.length === 0 && <div className="academy-empty"><strong>课程大纲已经有位置了。</strong><p>添加第一个学习日，将知识点、教材阅读和作业放在同一个单元里。</p></div>}
+              {course.days.length === 0 && <div className="academy-empty"><strong>暂无学习日</strong></div>}
               <div className="daily-list">{course.days.map((day)=>(
                 <details className="daily-card" key={day.id}>
                   <summary><span className="day-number">{String(day.number).padStart(2,"0")}</span><span className="day-title">{day.title}</span><span className={"day-status status-"+day.status}>{dayStatusLabels[day.status]}</span></summary>
@@ -897,18 +897,18 @@ function Academy({start}:{start:(id:string)=>void}) {
                   </div>
                 </details>
               ))}</div>
-              <div className="academy-bottom-save"><span>每日单元会分别保存为独立 Markdown 文件，可在 Obsidian 中打开。</span><button className="welcome-action" onClick={saveCourse} disabled={saving}>{saving ? "保存中…" : "保存所有修改"}</button></div>
+              <div className="academy-bottom-save"><button className="welcome-action" onClick={saveCourse} disabled={saving}>{saving ? "保存中…" : "保存所有修改"}</button></div>
             </div>
           ) : (
             <div className="academy-empty large-empty">
-              <div className="placeholder-icon">▤</div><h2>{courses.length ? "选择一门课程继续学习" : "建立你的第一门数学课程"}</h2>
-              <p>{courses.length ? "从左侧课程列表打开项目，继续调整考纲、书目和每日学习计划。" : "把竞赛考纲、推荐书目和自己的学习目标放进一个长期可维护的课程项目。"}</p>
+              <div className="placeholder-icon">▤</div><h2>{courses.length ? "选择课程" : "暂无课程"}</h2>
+
               <button className="welcome-action" onClick={()=>setCreating(true)}>＋ 新建学习项目</button>
             </div>
           )}
         </section>
       </div>
-      <p className="academy-storage-note">LOCAL MARKDOWN STORAGE · .mathnb/academy/courses/</p>
+
     </main>
   );
 }
@@ -971,29 +971,29 @@ function Classroom({ onOpenNotebook, onOpenAcademy }: { onOpenNotebook: () => vo
   return (
     <main className="classroom-page">
       <div className="academy-heading">
-        <div><div className="eyebrow">TODAY · FOCUS · REFLECT</div><h1>每日课堂</h1><p>把当天的知识点、教材阅读、作业和学习记录放在一个连续的学习界面。</p></div>
+        <div><h1>每日课堂</h1></div>
         <button className="quiet-button" onClick={onOpenNotebook}>打开数学笔记本 ↗</button>
       </div>
       {error && <div className="academy-alert" role="alert">{error}</div>}
       {message && <div className="academy-message" role="status">{message}</div>}
       {loading ? <div className="academy-empty">正在读取课程…</div> : courses.length === 0 ? (
-        <div className="academy-empty large-empty"><div className="placeholder-icon">◫</div><h2>先建立一门课程</h2><p>每日课堂会读取课程学院中的逐日学习计划。</p><button className="welcome-action" onClick={onOpenAcademy}>前往课程学院</button></div>
+        <div className="academy-empty large-empty"><div className="placeholder-icon">◫</div><h2>暂无课程</h2><button className="welcome-action" onClick={onOpenAcademy}>前往课程学院</button></div>
       ) : (
         <div className="classroom-layout">
           <aside className="classroom-course-select">
             <label>当前课程<select value={courseId} onChange={(e)=>setCourseId(e.target.value)}>{courses.map((item)=><option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
             <div className="classroom-day-list"><div className="course-rail-heading"><strong>DAILY PLAN</strong><span>{course?.days.length || 0}</span></div>
               {course?.days.map((day)=><button key={day.id} className={"classroom-day-item "+(dayId===day.id?"selected":"")} onClick={()=>setDayId(day.id)}><span className="day-number">{String(day.number).padStart(2,"0")}</span><span><strong>{day.title}</strong><small>{dayStatusLabels[day.status]}</small></span></button>)}
-              {course && course.days.length===0 && <p className="academy-muted">这门课程还没有学习日，请先在课程学院中添加。</p>}
+              {course && course.days.length===0 && <p className="academy-muted">暂无学习日</p>}
             </div>
           </aside>
           <section className="classroom-content">
-            {!course || !selectedDay ? <div className="academy-empty large-empty"><h2>还没有可学习的单元</h2><p>先在课程学院添加 Day 001。</p></div> : <>
+            {!course || !selectedDay ? <div className="academy-empty large-empty"><h2>暂无学习日</h2></div> : <>
               <div className="classroom-title-row"><div><div className="form-eyebrow">{course.title.toUpperCase()} · DAY {String(selectedDay.number).padStart(3,"0")}</div><h2>{selectedDay.title}</h2></div><span className={"day-status status-"+selectedDay.status}>{dayStatusLabels[selectedDay.status]}</span></div>
               <section className="classroom-section"><div className="classroom-section-label">01 · LEARNING OBJECTIVES</div><h3>今天要学什么</h3><MathText text={selectedDay.topics}/></section>
               <section className="classroom-section"><div className="classroom-section-label">02 · READING</div><h3>教材阅读</h3><p>{selectedDay.reading || "尚未指定教材章节与页码。"}</p></section>
               <section className="classroom-section"><div className="classroom-section-label">03 · ASSIGNMENT</div><h3>今日作业</h3><div className="assignment-copy"><MathText text={selectedDay.assignment}/></div><button className="quiet-button" onClick={onOpenNotebook}>打开数学笔记本完成作业 →</button></section>
-              <section className="classroom-section classroom-notes"><div className="classroom-section-label">04 · LEARNING JOURNAL</div><h3>我的学习记录</h3><textarea rows={8} value={notes} onChange={(e)=>setNotes(e.target.value)} placeholder="记录今天理解的定义、证明思路、卡住的问题，以及需要向 AI 提问的内容…"/><div className="classroom-actions"><button className="quiet-button" onClick={()=>saveDay({notes})} disabled={saving}>{saving?"保存中…":"保存学习记录"}</button><button className="welcome-action" onClick={()=>saveDay({notes,status:"completed"})} disabled={saving}>{saving?"保存中…":"标记今天已完成"}</button></div></section>
+              <section className="classroom-section classroom-notes"><div className="classroom-section-label">04 · LEARNING JOURNAL</div><h3>我的学习记录</h3><textarea rows={8} value={notes} onChange={(e)=>setNotes(e.target.value)} placeholder="学习记录"/><div className="classroom-actions"><button className="quiet-button" onClick={()=>saveDay({notes})} disabled={saving}>{saving?"保存中…":"保存学习记录"}</button><button className="welcome-action" onClick={()=>saveDay({notes,status:"completed"})} disabled={saving}>{saving?"保存中…":"标记今天已完成"}</button></div></section>
             </>}
           </section>
         </div>
@@ -1004,6 +1004,8 @@ function Classroom({ onOpenNotebook, onOpenAcademy }: { onOpenNotebook: () => vo
 
 
 type WorkMode = "assist" | "reading" | "project";
+type Folder={token:string;folder:string;files:string[]};
+let lastFolder:Folder|null=null;
 function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () => void; onOpenNotebook: () => void }) {
   const [courses, setCourses] = useState<Array<{id:string;title:string;status:string}>>([]);
   const [courseId, setCourseId] = useState("");
@@ -1041,7 +1043,7 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
       if(firstCourse)setCourseId(firstCourse.id);
       setProject(doc);
       const textBlock = doc.blocks.find((block)=>block.type==="text"&&block.kind==="study-note");
-      setNote(textBlock?.body || "");
+      setNote(lastFolder?"":textBlock?.body || "");
       setLoading(false);
     }).catch((e)=>{if(alive){setError(String(e));setLoading(false);}});
     return ()=>{alive=false;};
@@ -1073,19 +1075,79 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
     ? ((project.assets[inkBlock.id] as Ink | undefined) || {schema:"mathnb.ink",version:1,id:inkBlock.id,unit:"doc",strokes:[]})
     : null;
 
-  async function saveNotebook() {
+
+  const [folder,selectFolder]=useState<Folder|null>(lastFolder);
+  function setFolder(next:Folder|null){lastFolder=next;selectFolder(next)}
+  const [filename,setFilename]=useState("");
+  const [opened,setOpened]=useState("");
+  const [digest,setDigest]=useState<string|null>(null);
+  const [fileDirty,setFileDirty]=useState(false);
+  const [original,setOriginal]=useState("");
+  const [choosing,setChoosing]=useState(false);
+  const unsaved=dirty||fileDirty;
+  const fileName=filename.trim().replace(/\.md$/i,"")+(filename.trim().match(/\.md$/i)?.[0]||".md");
+  const projectNote=()=>project?.blocks.find(b=>b.kind==="study-note"&&b.type==="text")?.body||"";
+
+  useEffect(()=>{
+    function prevent(e:BeforeUnloadEvent){if(unsaved){e.preventDefault();e.returnValue=""}}
+    function shortcut(e:KeyboardEvent){
+      if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="s"){
+        e.preventDefault();
+        if(unsaved&&!saving&&!choosing)void saveNotebook();
+      }
+    }
+    window.addEventListener("beforeunload",prevent);
+    window.addEventListener("keydown",shortcut);
+    return ()=>{window.removeEventListener("beforeunload",prevent);window.removeEventListener("keydown",shortcut)}
+  });
+  function switchFile(name:string,body:string,hash:string|null){
+    setOriginal(body);setNote(body);setFilename(name);setOpened(name);setDigest(hash);setFileDirty(false);
+    setMessage("");setError("");setNoteView("edit");
+  }
+  async function chooseFolder(){
+    if(unsaved)return;
+    setChoosing(true);setError("");
+    try{
+      const chosen=await api<Folder|null>("notes/choose",{});
+      if(chosen){setFolder(chosen);switchFile("","",null)}
+    }catch(e){setError(String(e))}finally{setChoosing(false)}
+  }
+  async function openFile(name:string){
+    if(!folder||unsaved)return;
+    if(!name){switchFile("","",null);return}
+    setChoosing(true);
+    try{
+      const r=await api<{body:string;digest:string}>("notes/open",{token:folder.token,name});
+      switchFile(name,r.body,r.digest)
+    }catch(e){setError(String(e))}finally{setChoosing(false)}
+  }
+  function editNote(value:string){
+    setNote(value);setMessage("");
+    if(folder)setFileDirty(true);else setDirty(true);
+  }
+  async function saveNotebook(){
     if(!project)return;
     setSaving(true);setError("");setMessage("");
-    try {
-      const blocks=[...project.blocks];
-      const index=blocks.findIndex((block)=>block.type==="text"&&block.kind==="study-note");
-      if(index>=0) blocks[index]={...blocks[index],body:note};
-      else blocks.unshift({...newBlock("text"),kind:"study-note",title:"学习工作台笔记",body:note});
-      const saved=await api<Project>("document",{...project,blocks});
-      setProject(saved);setDirty(false);setNote(saved.blocks.find((block)=>block.type==="text"&&block.kind==="study-note")?.body||"");
-      setMessage("笔记与手写内容已保存到当前 Markdown 项目。");
-    }catch(e){setError(String(e));}
-    finally{setSaving(false);}
+    try{
+      if(folder&&(fileDirty||fileName!==opened)){
+        if(!filename.trim()||fileName.toLowerCase()===".md")throw Error("请输入文件名");
+        const saved=await api<{digest:string}>("notes/save",{token:folder.token,name:fileName,body:note,digest:fileName===opened?digest:null});
+        setOriginal(note);setDigest(saved.digest);setOpened(fileName);setFilename(fileName);setFileDirty(false);
+        if(!folder.files.includes(fileName))setFolder({...folder,files:[...folder.files,fileName].sort()});
+      }
+      if(dirty){
+        const blocks=[...project.blocks];
+        if(!folder){
+          const index=blocks.findIndex(b=>b.type==="text"&&b.kind==="study-note");
+          if(index>=0)blocks[index]={...blocks[index],body:note};
+          else blocks.unshift({...newBlock("text"),kind:"study-note",title:"学习工作台笔记",body:note});
+        }
+        const saved=await api<Project>("document",{...project,blocks});
+        setProject(saved);setDirty(false);
+      }
+      setMessage("已保存");
+    }catch(e){setError(String(e))}
+    finally{setSaving(false)}
   }
 
   function updateInk(value:Ink) {
@@ -1127,15 +1189,15 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
   );
 
   return (
-    <main className="study-workbench">
+    <main className="study-workbench" data-unsaved={unsaved||saving}>
       <div className="study-workbench-head">
         <div className="study-title">
-          <div className="eyebrow">A CONTINUOUS MATHEMATICAL LEARNING SPACE</div>
+
           <h1>学习工作台</h1>
-          <p>阅读、思考、书写与讨论，在同一个学习现场完成。</p>
+
         </div>
         <div className="study-mode-switch" role="tablist" aria-label="工作模式">
-          <button role="tab" aria-selected={mode==="assist"} className={mode==="assist"?"selected":""} onClick={()=>setMode("assist")}>✳ AI 辅助学习</button>
+          <button role="tab" aria-selected={mode==="assist"} className={mode==="assist"?"selected":""} onClick={()=>setMode("assist")}>AI 辅助学习</button>
           <button role="tab" aria-selected={mode==="reading"} className={mode==="reading"?"selected":""} onClick={openReading}>▤ 教材阅读</button>
           <button role="tab" aria-selected={mode==="project"} className={mode==="project"?"selected":""} onClick={()=>{setMode("project");onOpenAcademy();}}>⌘ 项目模式</button>
         </div>
@@ -1148,7 +1210,21 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
         <section className="study-panel note-panel">
           <div className="study-panel-heading">
             <div><div className="study-kicker">01 / NOTEBOOK</div><h2>数学笔记</h2></div>
-            <span className={dirty?"study-unsaved":"study-saved"}>{dirty?"未保存":"本地文档"}</span>
+            <span className={unsaved?"study-unsaved":"study-saved"}>{unsaved?"未保存":folder?"本地文件":"项目笔记"}</span>
+          </div>
+          <div className="file-controls">
+            <div className="row-actions">
+              <button disabled={unsaved||saving||choosing||loading} onClick={chooseFolder}>{choosing?"打开中…":folder?"更换文件夹":"打开本地文件夹"}</button>
+              {fileDirty&&<button disabled={saving} onClick={()=>{if(confirm("放弃此文件的修改？"))switchFile(opened,original,digest)}}>撤销修改</button>}
+              {folder&&<button disabled={unsaved||saving||choosing} onClick={()=>{setFolder(null);switchFile("",projectNote(),null)}}>返回项目笔记</button>}
+            </div>
+            {folder&&<>
+              <label>{folder.folder}<select aria-label="Markdown 文件" disabled={unsaved||saving||choosing} value={opened} onChange={e=>openFile(e.target.value)}>
+                <option value="">＋ 新建 Markdown</option>
+                {folder.files.map(f=><option key={f}>{f}</option>)}
+              </select></label>
+              <input aria-label="文件名" disabled={saving||choosing} placeholder="文件名.md" value={filename} onChange={e=>setFilename(e.target.value)}/>
+            </>}
           </div>
           <div className="note-tools">
             <div className="note-format-tags"><span>Markdown</span><span>LaTeX</span></div>
@@ -1156,21 +1232,20 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
               <button aria-pressed={noteView==="edit"} className={noteView==="edit"?"active":""} onClick={()=>setNoteView("edit")}>编辑</button>
               <button aria-pressed={noteView==="preview"} className={noteView==="preview"?"active":""} onClick={()=>setNoteView("preview")}>预览</button>
             </div>
-            <button className="note-full-editor" onClick={onOpenNotebook}>完整编辑器 ↗</button>
+            {!folder&&<button className="note-full-editor" onClick={onOpenNotebook}>完整编辑器 ↗</button>}
           </div>
           {noteView==="edit" ? <>
             <label className="study-note-label" htmlFor="study-note-editor">Markdown / LaTeX 源码</label>
-            <textarea id="study-note-editor" className="study-note-editor" value={note} onChange={(e)=>{setNote(e.target.value);setDirty(true);}} placeholder={"# 今日笔记\n\n在这里记录定义、定理、推导与证明……\n\n例如：\n$\nf(x)=\\int_a^b f(x)\\,dx\n$"} />
-            <div className="note-editor-hint">支持 GFM、行内公式 $...$ 与独立公式 $...$</div>
+            <textarea id="study-note-editor" className="study-note-editor" disabled={choosing||saving||loading} value={note} onChange={e=>editNote(e.target.value)} placeholder="# 今日笔记" />
           </> : <>
             <div className="study-preview-heading"><span>RENDERED NOTE</span><span>KaTeX · GFM</span></div>
             <div className="study-note-preview prose note-preview-expanded">
-              {note.trim()?<Markdown remarkPlugins={[remarkGfm,remarkMath]} rehypePlugins={[rehypeKatex]}>{note}</Markdown>:<p className="study-placeholder">还没有笔记内容。切换到编辑视图开始记录。</p>}
+              {note.trim()?<Markdown remarkPlugins={[remarkGfm,remarkMath]} rehypePlugins={[rehypeKatex]}>{note}</Markdown>:<p className="study-placeholder">空笔记</p>}
             </div>
           </>}
           <div className="study-note-footer">
-            <span>保存至当前项目 Markdown 文档</span>
-            <button className="welcome-action" onClick={()=>void saveNotebook()} disabled={!dirty||saving}>{saving?"保存中…":"保存笔记"}</button>
+            <span>{folder?folder.folder+"/"+(filename.trim()?fileName:"…"):"notebook.md"}</span>
+            <button className="welcome-action" onClick={()=>void saveNotebook()} disabled={choosing||saving||(!unsaved&&!(folder&&filename.trim()&&fileName!==opened))}>{saving?"保存中…":folder&&opened&&fileName!==opened?"另存为":"保存笔记"}</button>
           </div>
         </section>
 
@@ -1198,10 +1273,10 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
                 <div className="study-task-block"><strong>今日知识点</strong><MathText text={day.topics}/></div>
                 <div className="study-task-block"><strong>教材阅读</strong><p>{day.reading||"尚未指定教材章节与页码。"}</p></div>
                 <div className="study-task-block assignment-task"><strong>ASSIGNMENT</strong><MathText text={day.assignment}/></div>
-                <Practice original={day.assignment===weeks[0].days[0].assignment} key={day.id} number={day.number} standard={course.title.startsWith("应用与计算数学 × LaTeX")} append={v=>{setNote(n=>n+v);setDirty(true);setNoteView("edit")}}/>
+                <Practice original={day.assignment===weeks[0].days[0].assignment} key={day.id} number={day.number} standard={course.title.startsWith("应用与计算数学 × LaTeX")} append={v=>{if(saving||choosing)return;editNote(note+v);setNoteView("edit")}}/>
                 <div className="study-handwriting">
                   <div className="study-handwriting-head"><strong>手写作业区</strong><span>触控笔 / 鼠标 / 触控板</span></div>
-                  {inkValue?<InkEditor value={inkValue} onChange={updateInk}/>:<div className="study-handwriting-empty"><span>✎</span><p>为 Day {String(day.number).padStart(3,"0")} 创建独立手写页，笔迹不会与其他学习日混在一起。</p><button onClick={addHandwriting}>＋ 创建本日手写页</button></div>}
+                  {inkValue?<InkEditor value={inkValue} onChange={updateInk}/>:<div className="study-handwriting-empty"><span>✎</span><button onClick={addHandwriting}>＋ 创建本日手写页</button></div>}
                 </div>
                 <button className="study-complete-button" onClick={async()=>{
                   if(!course)return;
@@ -1209,21 +1284,21 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
                   try{const saved=await api<AcademyCourse>("academy/course",{...course,days});setCourse(saved);const next=saved.days.find(d=>d.status==="planned"||d.status==="learning");if(next)setDayId(next.id);setMessage(next?"已完成，已打开下一课。":"已完成。");}
                   catch(e){setError(String(e));}
                 }}>标记今日学习完成</button>
-              </div>:<div className="study-empty">这门课程还没有逐日学习计划。<button onClick={onOpenAcademy}>前往课程学院添加 →</button></div>}
+              </div>:<div className="study-empty"><button onClick={onOpenAcademy}>前往课程学院添加 →</button></div>}
             </>}
-            {!course&&<div className="study-empty">选择一门课程，今日知识点、阅读任务和作业会显示在这里。<button onClick={onOpenAcademy}>建立 / 管理课程 →</button></div>}
+            {!course&&<div className="study-empty"><button onClick={onOpenAcademy}>建立 / 管理课程 →</button></div>}
           </>}
         </section>
 
         <section className="study-panel assistant-panel">
           <div className="study-panel-heading">
             <div><div className="study-kicker">03 / AI TUTOR</div><h2>AI 助教</h2></div>
-            <span className="assistant-status"><i/>按需发送</span>
+
           </div>
           <div className="assistant-context">
             <span>当前上下文</span>
             <strong>{course?.title||"尚未选择课程"}</strong>
-            <small>{day?("Day "+day.number+" · "+day.title):"选择课程后可建立学习上下文"}</small>
+            <small>{day?("Day "+day.number+" · "+day.title):""}</small>
             {selectedText&&<blockquote className="assistant-selection">教材选区：{selectedText}</blockquote>}
           </div>
           <Tutor key={day?.id||"none"} courseId={course?.id||""} dayId={day?.id||""} selection={selectedText}
@@ -1237,13 +1312,13 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
               </div>
             </div>
             {readerOpen&&<>
-              {readerBlock&&project?<Reader block={readerBlock} onChange={updateReader} onQuoteSelected={setSelectedText}/>:<div className="study-reader-empty"><p>当前文档还没有关联 PDF / EPUB 教材。</p><button onClick={onOpenNotebook}>在数学笔记中添加教材引用</button></div>}
-              <p className="study-reader-note">支持 PDF / EPUB 阅读、页码或章节位置保存和摘录；可勾选教材选区向助教提问。</p>
+              {readerBlock&&project?<Reader block={readerBlock} onChange={updateReader} onQuoteSelected={setSelectedText}/>:<div className="study-reader-empty"><button onClick={onOpenNotebook}>在数学笔记中添加教材引用</button></div>}
+
             </>}
           </div>
         </section>
       </div>
-      <div className="study-workbench-foot"><span>LOCAL-FIRST · MARKDOWN · ORIGINAL INK ASSETS</span><span>笔记与手写数据保存在本地项目中</span></div>
+
     </main>
   );
 }
@@ -1262,6 +1337,15 @@ const sections: { id: SectionId; label: string; en: string; icon: string }[] = [
 ];
 
 function App() {
+  const [collapsed,collapse]=useState(()=>localStorage.getItem("sidebar")==="hidden");
+  function toggle(){
+    localStorage.setItem("sidebar",collapsed?"visible":"hidden");
+    collapse(!collapsed);
+  }
+  function navigate(section:SectionId){
+    if(section!==active&&document.querySelector('.study-workbench[data-unsaved="true"]')&&!confirm("离开并放弃未保存的更改？"))return;
+    setActive(section);
+  }
   const [active, setActive] = useState<SectionId>("workbench");
   const [summary, setSummary] = useState<{ blocks: number; code: number; ink: number; references: number } | null>(null);
   const [summaryError, setSummaryError] = useState("");
@@ -1280,8 +1364,8 @@ function App() {
   }, [active]);
   const activeSection = sections.find((item) => item.id === active) || sections[0];
   return (
-    <div className="app-shell">
-      <aside className="app-sidebar">
+    <div className={"app-shell"+(collapsed?" collapsed":"")}>
+      <aside id="sidebar" className="app-sidebar">
         <div className="brand-lockup">
           <div className="brand-mark">M</div>
           <div><div className="brand-name">MATH NOTEBOOK</div><div className="brand-caption">PERSONAL WORKBENCH</div></div>
@@ -1290,33 +1374,27 @@ function App() {
         <nav className="side-nav" aria-label="主导航">
           {sections.map((item) => (
             <button key={item.id} className={"nav-item " + (active === item.id ? "active" : "")}
-              aria-current={active === item.id ? "page" : undefined} onClick={() => setActive(item.id)}>
+              aria-current={active === item.id ? "page" : undefined} onClick={() => navigate(item.id)}>
               <span className="nav-icon" aria-hidden="true">{item.icon}</span>
               <span className="nav-copy"><span>{item.label}</span><small>{item.en}</small></span>
             </button>
           ))}
         </nav>
-        <div className="sidebar-bottom">
-          <div className="local-status"><span className="status-dot" /> LOCAL-FIRST</div>
-          <p>学习成果保存在启动时指定的本地项目目录中。</p>
-        </div>
+
       </aside>
       <div className="app-main">
         <div className="app-topbar">
+          <button className="sidebar-toggle" aria-controls="sidebar" aria-expanded={!collapsed} aria-label={collapsed?"展开侧栏":"收起侧栏"} title={collapsed?"展开侧栏":"收起侧栏"} onClick={toggle}>☰</button>
           <div className="breadcrumb">MATH NOTEBOOK <span>/</span> {activeSection.en.toUpperCase()}</div>
-          <div className="topbar-meta">
-            <span className="local-pill"><span className="status-dot" /> 本机工作区</span>
-            <span className="topbar-divider" />
-            <span className="topbar-date">MATHEMATICS · LEARNING · RESEARCH</span>
-          </div>
+
         </div>
-        {active === "notebook" ? <DocumentEditor /> : active === "academy" ? <Academy start={id=>{sessionStorage.setItem("newCourse",id);setActive("workbench")}} /> : active === "classroom" ? <Classroom onOpenNotebook={() => setActive("notebook")} onOpenAcademy={() => setActive("academy")} /> : active === "workbench" ? <StudyWorkbench onOpenNotebook={() => setActive("notebook")} onOpenAcademy={() => setActive("academy")} /> : active === "home" ? (
+        {active === "notebook" ? <DocumentEditor /> : active === "academy" ? <Academy start={id=>{sessionStorage.setItem("newCourse",id);setActive("workbench")}} /> : active === "classroom" ? <Classroom onOpenNotebook={() => navigate("notebook")} onOpenAcademy={() => navigate("academy")} /> : active === "workbench" ? <StudyWorkbench onOpenNotebook={() => navigate("notebook")} onOpenAcademy={() => navigate("academy")} /> : active === "home" ? (
           <main className="dashboard-page">
             <section className="welcome-panel">
               <div>
-                <div className="eyebrow">YOUR MATHEMATICAL WORKSPACE</div>
-                <h1>让每一次学习，<em>都留下痕迹。</em></h1>
-                <p>从课程规划、教材阅读，到手写推导与数值实验，逐步建立属于自己的数学知识库。</p>
+
+                <h1>学习首页</h1>
+
                 <button className="welcome-action" onClick={() => setActive("workbench")}>进入综合学习工作台 <span>→</span></button>
               </div>
               <div className="welcome-geometry" aria-hidden="true">
@@ -1327,38 +1405,38 @@ function App() {
               </div>
             </section>
             <div className="section-heading">
-              <div><div className="eyebrow">START HERE</div><h2>学习工作台</h2></div>
-              <span className="section-note">从一个入口，完成一整段学习循环</span>
+              <div><h2>学习工作台</h2></div>
+
             </div>
             <section className="dashboard-grid">
-              <button className="dashboard-card featured-card" onClick={() => setActive("academy")}>
+              <button className="dashboard-card featured-card" onClick={() => navigate("academy")}>
                 <span className="card-index">01 / PLAN</span><span className="card-symbol">▤</span>
-                <strong>课程学院</strong><span className="card-description">从考纲和推荐书目建立逐日课程计划。</span><span className="card-link">规划一门课程 →</span>
+                <strong>课程学院</strong><span className="card-link">规划一门课程 →</span>
               </button>
-              <button className="dashboard-card" onClick={() => setActive("notebook")}>
+              <button className="dashboard-card" onClick={() => navigate("notebook")}>
                 <span className="card-index">02 / WRITE</span><span className="card-symbol">✎</span>
-                <strong>数学笔记</strong><span className="card-description">在同一份数学文档中组织文字、公式、手写和代码。</span><span className="card-link">打开现有编辑器 →</span>
+                <strong>数学笔记</strong><span className="card-link">打开现有编辑器 →</span>
               </button>
               <button className="dashboard-card" onClick={() => setActive("laboratory")}>
                 <span className="card-index">03 / COMPUTE</span><span className="card-symbol">⌘</span>
-                <strong>计算实验室</strong><span className="card-description">把数学模型转化为 Python 程序与数值实验。</span><span className="card-link">查看计算工作流 →</span>
+                <strong>计算实验室</strong><span className="card-link">查看计算工作流 →</span>
               </button>
               <button className="dashboard-card" onClick={() => setActive("library")}>
                 <span className="card-index">04 / READ</span><span className="card-symbol">▥</span>
-                <strong>教材与文献</strong><span className="card-description">管理教材、论文、阅读位置与数学术语。</span><span className="card-link">进入个人书库 →</span>
+                <strong>教材与文献</strong><span className="card-link">进入个人书库 →</span>
               </button>
               <button className="dashboard-card" onClick={() => setActive("review")}>
                 <span className="card-index">05 / REVIEW</span><span className="card-symbol">✓</span>
-                <strong>作业与复习</strong><span className="card-description">集中查看提交、批改反馈和需要复习的知识点。</span><span className="card-link">查看复习系统 →</span>
+                <strong>作业与复习</strong><span className="card-link">查看复习系统 →</span>
               </button>
               <button className="dashboard-card" onClick={() => setActive("journal")}>
                 <span className="card-index">06 / DISCOVER</span><span className="card-symbol">▧</span>
-                <strong>数学周报</strong><span className="card-description">持续阅读数学研究进展，积累长期研究兴趣。</span><span className="card-link">查看期刊规划 →</span>
+                <strong>数学周报</strong><span className="card-link">查看期刊规划 →</span>
               </button>
             </section>
             <div className="section-heading lower-heading">
-              <div><div className="eyebrow">CURRENT PROJECT</div><h2>当前文档概况</h2></div>
-              <span className="section-note">来自当前启动的本地项目</span>
+              <div><h2>当前文档概况</h2></div>
+
             </div>
             <section className="project-summary">
               {summary ? <>
@@ -1367,19 +1445,19 @@ function App() {
                 <div className="summary-stat"><strong>{summary.ink}</strong><small>手写块</small></div>
                 <div className="summary-stat"><strong>{summary.code}</strong><small>Python 块</small></div>
                 <div className="summary-stat"><strong>{summary.references}</strong><small>教材引用</small></div>
-                <button className="summary-open" onClick={() => setActive("notebook")}>打开文档 →</button>
+                <button className="summary-open" onClick={() => navigate("notebook")}>打开文档 →</button>
               </> : <div className="summary-empty">{summaryError ? "当前文档尚未连接或需要登录。进入数学笔记即可打开现有工作台。" : "正在读取当前本地项目…"}</div>}
             </section>
-            <p className="dashboard-footnote">综合学习工作台已整合课程日程、Markdown/LaTeX 笔记、手写画布与 PDF/EPUB 阅读。可配置模型讲课与答疑。</p>
+
           </main>
         ) : (
           <main className="module-placeholder">
-            <div className="eyebrow">WORK IN PROGRESS · PHASED DEVELOPMENT</div>
-            <div className="placeholder-icon">{activeSection.icon}</div>
+
+            <div className="placeholder-icon">{activeSection.icon}</div><small>待开发</small>
             <h1>{activeSection.label}</h1><p className="placeholder-en">{activeSection.en}</p>
-            <p className="placeholder-description">这个分区已经进入整体工作台的信息架构，但功能尚未接入。我们会按照产品策划案逐步实现，并继续复用现有的本地 Markdown、手写、阅读器与计算引擎。</p>
-            <div className="placeholder-boundary"><strong>当前可用能力</strong><span>现有数学文档编辑器 · Markdown / LaTeX · 手写 · 图形 · PDF/EPUB 引用 · 按需 Python</span></div>
-            <button className="welcome-action" onClick={() => setActive("notebook")}>先使用现有文档工作台 <span>→</span></button>
+
+
+            <button className="welcome-action" onClick={() => navigate("notebook")}>数学笔记 <span>→</span></button>
           </main>
         )}
       </div>
