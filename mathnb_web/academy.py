@@ -224,12 +224,23 @@ class AcademyService:
             "books": books,
             "days": [],
         }
+        raw = payload.get("days", [])
+        if not isinstance(raw, list) or len(raw) > 500:
+            raise ValueError("Invalid course length")
+        days = [self._normalize_day({**d, "id": uuid.uuid4().hex, "number": i+1}, i)
+                for i, d in enumerate(raw)]
+        if days:
+            metadata["status"] = "active"
+            metadata["days"] = [{k: d[k] for k in ("id", "number", "title", "status")} for d in days]
         overview = _text(payload.get("overview", ""), "overview")
         with self._transaction():
             directory = self._course_dir(course_id)
             directory.mkdir(parents=True, exist_ok=False)
-            self._atomic_write(directory / "course.md", _frontmatter(metadata, overview or f"# {title}\n\n## Learning goal\n\n{metadata['goal']}"))
             (directory / "daily").mkdir()
+            for day in days:
+                path = directory / "daily" / f"day-{day['number']:03d}-{day['id']}.md"
+                self._atomic_write(path, _frontmatter({k:v for k,v in day.items() if k != "notes"}, day["notes"]))
+            self._atomic_write(directory / "course.md", _frontmatter(metadata, overview or f"# {title}\n\n## Learning goal\n\n{metadata['goal']}"))
             return self._read_course(directory)
 
     def update_course(self, payload: dict):
@@ -292,6 +303,25 @@ class AcademyService:
             metadata["updated_at"] = now_iso()
             self._atomic_write(course_path, _frontmatter(metadata, old_body))
             return self._read_course(directory)
+
+    def tutor_history(self, course_id, day_id, entry=None):
+        with self._transaction():
+            directory = self._course_dir(course_id)
+            course = self._read_course(directory)
+            if not any(day["id"] == day_id for day in course["days"]):
+                raise ValueError("Unknown lesson")
+            path = directory / f"tutor-{day_id}.json"
+            if path.is_symlink() or path.resolve().parent != directory.resolve():
+                raise ValueError("Invalid history path")
+            rows = json.loads(path.read_text("utf8")) if path.exists() else []
+            if entry is not None:
+                record = {key: _text(entry[key], key, size) for key, size in
+                          dict(question=24000, answer=60000, model=120, provider=50,
+                               time=50, task=50).items()}
+                rows.insert(0, {**record, "version": 1})
+                self._atomic_write(path, json.dumps(rows, ensure_ascii=False, indent=2))
+                return {"saved": True}
+            return rows
 
     def import_syllabus(self, course_id: str, source_text: str):
         """Preserve the original exam specification and return a reviewable outline."""

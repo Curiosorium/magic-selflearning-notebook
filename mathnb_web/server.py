@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import DEMO_VERSION
+from . import tutor
 from .academy import AcademyService
 from .service import MAX_BYTES, Conflict, DocumentService
 
@@ -111,6 +112,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, self.server.service.read())
             elif parsed.path == "/api/history":
                 self.reply(200, self.server.service.history())
+            elif parsed.path == "/api/tutor/history":
+                query = parse_qs(parsed.query)
+                self.reply(200, self.server.academy.tutor_history(query["course"][0], query["day"][0]))
+            elif parsed.path == "/api/tutor/providers":
+                self.reply(200, tutor.providers())
             elif parsed.path == "/api/academy/courses":
                 self.reply(200, self.server.academy.list_courses())
             elif parsed.path == "/api/academy/course":
@@ -219,7 +225,11 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(content)
             if not isinstance(payload, dict):
                 raise TypeError("Expected object")
-            if route == "/api/document":
+            if route == "/api/tutor":
+                self.reply(200, tutor.respond(payload))
+            elif route == "/api/tutor/history":
+                self.reply(201, self.server.academy.tutor_history(payload["courseId"], payload["dayId"], payload))
+            elif route == "/api/document":
                 self.reply(200, self.server.service.save(payload))
             elif route == "/api/restore":
                 self.reply(200, self.server.service.restore(payload))
@@ -268,7 +278,8 @@ class Handler(BaseHTTPRequestHandler):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return 409, {"error": "另一个会话正在执行计算。"}
-            environment = os.environ.copy()
+            environment = {k: v for k, v in os.environ.items()
+                           if not k.startswith("MATHNB_")}
             environment["PYTHONPATH"] = os.pathsep.join(
                 [str(REPO / "mathnb"), str(REPO), environment.get("PYTHONPATH", "")]
             )
