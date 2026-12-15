@@ -18,4 +18,4 @@ if [[ ! -f "$project/notebook.md" ]]; then
   cp -R mathnb/samples/sample_b/. "$project/"
 fi
 echo "打开 http://127.0.0.1:2730"
-exec env PYTHONPATH=mathnb:. "$python_bin" -m mathnb_web.server "$project" --no-compute
+exec env PYTHONPATH=mathnb:. "$python_bin" -m mathnb_web.server "$project" --no-compute --daily-course

@@ -1,3 +1,4 @@
+import {FirstLesson} from "./FirstLesson";
 import {weeks} from "./curriculum";
 import {Planner,Tutor,Practice,MathText} from "./Study";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -638,6 +639,7 @@ type AcademyDay = {
   assignment: string; status: DayStatus; notes: string;
 };
 type AcademyCourse = {
+  template?: string;
   id: string; title: string; kind: CourseKind; status: string; target_date: string;
   weekly_hours: string; days_per_week: string; current_level: string; goal: string;
   books: string[]; overview: string; days: AcademyDay[]; created_at: string; updated_at: string;
@@ -656,7 +658,7 @@ const dayStatusLabels: Record<DayStatus, string> = {
 };
 
 function Academy({start}:{start:(id:string)=>void}) {
-  const [courses, setCourses] = useState<Array<Pick<AcademyCourse, "id" | "title" | "kind" | "status" | "target_date" | "updated_at"> & {day_count:number;completed_days:number}>>([]);
+  const [courses, setCourses] = useState<Array<Pick<AcademyCourse, "template" | "id" | "title" | "kind" | "status" | "target_date" | "updated_at"> & {day_count:number;completed_days:number}>>([]);
   const [selectedId, setSelectedId] = useState("");
   const [course, setCourse] = useState<AcademyCourse | null>(null);
   const [creating, setCreating] = useState(false);
@@ -811,7 +813,8 @@ function Academy({start}:{start:(id:string)=>void}) {
       </div>
       {error && <div className="academy-alert" role="alert">{error}</div>}
       {message && <div className="academy-message" role="status">{message}</div>}
-      <Planner start={start}/>
+      {courses.some(c=>c.template==="yau-daily-96"&&c.status!=="archived")&&<button className="welcome-action" onClick={()=>start(courses.find(c=>c.template==="yau-daily-96"&&c.status!=="archived")!.id)}>进入逐日课程 →</button>}
+      <details><summary>其他课程模板</summary><Planner start={start}/></details>
       <div className="academy-layout">
         <aside className="course-rail">
           <div className="course-rail-heading"><strong>MY COURSES</strong><span>{courses.length}</span></div>
@@ -891,7 +894,7 @@ function Academy({start}:{start:(id:string)=>void}) {
                     <label>标题<input value={day.title} onChange={(e)=>updateDay(day.id,{title:e.target.value})}/></label>
                     <label>状态<select value={day.status} onChange={(e)=>updateDay(day.id,{status:e.target.value as DayStatus})}>{Object.entries(dayStatusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
                     <label className="wide-field">知识点<textarea rows={2} value={day.topics} onChange={(e)=>updateDay(day.id,{topics:e.target.value})}/></label>
-                    <label className="wide-field">教材阅读<textarea rows={2} value={day.reading} onChange={(e)=>updateDay(day.id,{reading:e.target.value})}/></label>
+                    <label className="wide-field">{course.template==="yau-daily-96"?"LaTeX 写作":"教材阅读"}<textarea rows={2} value={day.reading} onChange={(e)=>updateDay(day.id,{reading:e.target.value})}/></label>
                     <label className="wide-field">Assignment<textarea rows={3} value={day.assignment} onChange={(e)=>updateDay(day.id,{assignment:e.target.value})}/></label>
                     <label className="wide-field">个人学习记录<textarea rows={3} value={day.notes} onChange={(e)=>updateDay(day.id,{notes:e.target.value})}/></label>
                   </div>
@@ -990,9 +993,11 @@ function Classroom({ onOpenNotebook, onOpenAcademy }: { onOpenNotebook: () => vo
           <section className="classroom-content">
             {!course || !selectedDay ? <div className="academy-empty large-empty"><h2>暂无学习日</h2></div> : <>
               <div className="classroom-title-row"><div><div className="form-eyebrow">{course.title.toUpperCase()} · DAY {String(selectedDay.number).padStart(3,"0")}</div><h2>{selectedDay.title}</h2></div><span className={"day-status status-"+selectedDay.status}>{dayStatusLabels[selectedDay.status]}</span></div>
+              {course.template==="yau-daily-96"&&selectedDay.number===1?<FirstLesson storage={selectedDay.id}/>:<>
               <section className="classroom-section"><div className="classroom-section-label">01 · LEARNING OBJECTIVES</div><h3>今天要学什么</h3><MathText text={selectedDay.topics}/></section>
-              <section className="classroom-section"><div className="classroom-section-label">02 · READING</div><h3>教材阅读</h3><p>{selectedDay.reading || "尚未指定教材章节与页码。"}</p></section>
+              <section className="classroom-section"><div className="classroom-section-label">02 · READING</div><h3>{course.template==="yau-daily-96"?"LaTeX 写作":"教材阅读"}</h3><MathText text={selectedDay.reading}/></section>
               <section className="classroom-section"><div className="classroom-section-label">03 · ASSIGNMENT</div><h3>今日作业</h3><div className="assignment-copy"><MathText text={selectedDay.assignment}/></div><button className="quiet-button" onClick={onOpenNotebook}>打开数学笔记本完成作业 →</button></section>
+              </>}
               <section className="classroom-section classroom-notes"><div className="classroom-section-label">04 · LEARNING JOURNAL</div><h3>我的学习记录</h3><textarea rows={8} value={notes} onChange={(e)=>setNotes(e.target.value)} placeholder="学习记录"/><div className="classroom-actions"><button className="quiet-button" onClick={()=>saveDay({notes})} disabled={saving}>{saving?"保存中…":"保存学习记录"}</button><button className="welcome-action" onClick={()=>saveDay({notes,status:"completed"})} disabled={saving}>{saving?"保存中…":"标记今天已完成"}</button></div></section>
             </>}
           </section>
@@ -1064,6 +1069,7 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
   },[courseId]);
 
   const day=course?.days.find((item)=>item.id===dayId)||null;
+  const daily=course?.template==="yau-daily-96";
   const inkKind = day ? `study-workbench:${day.id}` : "study-workbench";
   const inkBlock=project?.blocks.find((block)=>block.type==="ink"&&block.kind===inkKind)
     || (day && course?.days[0]?.id===day.id
@@ -1270,10 +1276,12 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
               {day?<div className="study-assignment">
                 <div className="study-day-heading"><span>DAY {String(day.number).padStart(3,"0")}</span><span className={"day-status status-"+day.status}>{dayStatusLabels[day.status]}</span></div>
                 <h3>{day.title}</h3>
+                {daily&&day.number===1?<FirstLesson storage={day.id} append={v=>{editNote(note+v);setNoteView("edit")}}/>:<>
                 <div className="study-task-block"><strong>今日知识点</strong><MathText text={day.topics}/></div>
-                <div className="study-task-block"><strong>教材阅读</strong><p>{day.reading||"尚未指定教材章节与页码。"}</p></div>
-                <div className="study-task-block assignment-task"><strong>ASSIGNMENT</strong><MathText text={day.assignment}/></div>
+                <div className="study-task-block"><strong>{daily?"LaTeX 写作":"教材阅读"}</strong><MathText text={day.reading}/></div>
+                {daily?<details className="study-kit" open={day.number>=93}><summary>{day.number>=93?"限时训练":"今日作业"}</summary><MathText text={day.assignment}/></details>:<div className="study-task-block assignment-task"><strong>ASSIGNMENT</strong><MathText text={day.assignment}/></div>}
                 <Practice original={day.assignment===weeks[0].days[0].assignment} key={day.id} number={day.number} standard={course.title.startsWith("应用与计算数学 × LaTeX")} append={v=>{if(saving||choosing)return;editNote(note+v);setNoteView("edit")}}/>
+                </>}
                 <div className="study-handwriting">
                   <div className="study-handwriting-head"><strong>手写作业区</strong><span>触控笔 / 鼠标 / 触控板</span></div>
                   {inkValue?<InkEditor value={inkValue} onChange={updateInk}/>:<div className="study-handwriting-empty"><span>✎</span><button onClick={addHandwriting}>＋ 创建本日手写页</button></div>}
@@ -1281,7 +1289,7 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
                 <button className="study-complete-button" onClick={async()=>{
                   if(!course)return;
                   const days=course.days.map((item)=>item.id===day.id?{...item,status:"completed" as DayStatus}:item);
-                  try{const saved=await api<AcademyCourse>("academy/course",{...course,days});setCourse(saved);const next=saved.days.find(d=>d.status==="planned"||d.status==="learning");if(next)setDayId(next.id);setMessage(next?"已完成，已打开下一课。":"已完成。");}
+                  try{const saved=await api<AcademyCourse>("academy/course",{...course,days});setCourse(saved);if(daily){setMessage("已完成。可从学习日选择下一课。");return}const next=saved.days.find(d=>d.status==="planned"||d.status==="learning");if(next)setDayId(next.id);setMessage(next?"已完成，已打开下一课。":"已完成。");}
                   catch(e){setError(String(e));}
                 }}>标记今日学习完成</button>
               </div>:<div className="study-empty"><button onClick={onOpenAcademy}>前往课程学院添加 →</button></div>}
@@ -1302,7 +1310,7 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
             {selectedText&&<blockquote className="assistant-selection">教材选区：{selectedText}</blockquote>}
           </div>
           <Tutor key={day?.id||"none"} courseId={course?.id||""} dayId={day?.id||""} selection={selectedText}
-            context={day&&course?[course.title,course.current_level,day.title,day.topics,day.reading,day.assignment].join("\n"):""}/>
+            context={day&&course?[daily?(day.number>=93?"只发试题并等待交卷，不给提示。":"按本学习日讲授，先解释符号，再推导和演示例题、LaTeX，最后集中布置独立题，不公布作业答案，不自动进下一课。"):"",course.title,course.current_level,day.title,day.topics,day.reading,day.assignment].join("\n"):""}/>
           <div className={"study-reader "+(readerOpen?"is-open":"")} ref={readerRef}>
             <div className="study-reader-heading">
               <div><div className="study-kicker">04 / TEXTBOOK LINK</div><strong>教材联动 · 划词阅读</strong></div>

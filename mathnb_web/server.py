@@ -328,6 +328,7 @@ def main():
     parser.add_argument("--port", type=int, default=2730)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--no-compute", action="store_true")
+    parser.add_argument("--daily-course", action="store_true")
     args = parser.parse_args()
     token = os.environ.get("MATHNB_ACCESS_TOKEN", "")
     if args.host not in ("127.0.0.1", "localhost", "::1") and not token:
@@ -340,6 +341,8 @@ def main():
         compute=not args.no_compute,
         token=token,
     )
+    if args.daily_course:
+        server.academy.ensure_daily_course()
     print(
         f"Math Notebook document server ready on port {server.server_port}; compute {'disabled' if args.no_compute else 'on demand'}",
         flush=True,

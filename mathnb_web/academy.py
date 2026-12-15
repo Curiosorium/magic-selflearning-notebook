@@ -174,6 +174,7 @@ class AcademyService:
                     continue
                 metadata, _ = _parse_markdown(path)
                 courses.append({
+                    **({"template": metadata["template"]} if "template" in metadata else {}),
                     "id": metadata["id"],
                     "title": metadata["title"],
                     "kind": metadata.get("kind", "course"),
@@ -183,7 +184,7 @@ class AcademyService:
                     "day_count": len(metadata.get("days", [])),
                     "completed_days": sum(1 for d in metadata.get("days", []) if d.get("status") == "completed"),
                 })
-            return courses
+            return sorted(courses, key=lambda row: not row.get("template"))
 
     def get_course(self, course_id: str):
         with self._transaction():
@@ -192,7 +193,11 @@ class AcademyService:
                 raise FileNotFoundError("Course not found")
             return self._read_course(directory)
 
-    def create_course(self, payload: dict):
+    def ensure_daily_course(self):
+        from .daily import TEMPLATE, syllabus
+        return self.create_course(syllabus(), template=TEMPLATE)
+
+    def create_course(self, payload: dict, *, template=""):
         if not isinstance(payload, dict):
             raise TypeError("Course payload must be an object")
         title = _text(payload.get("title", ""), "title", 200).replace("\n", " ").replace("\r", " ")
@@ -205,7 +210,7 @@ class AcademyService:
         if not isinstance(books, list) or len(books) > 100:
             raise ValueError("Books must be a list of at most 100 entries")
         books = [_text(book, "book", 500) for book in books if isinstance(book, str)]
-        course_id = uuid.uuid4().hex
+        course_id = uuid.uuid5(uuid.NAMESPACE_URL, template).hex if template else uuid.uuid4().hex
         timestamp = now_iso()
         metadata = {
             "type": "mathnb-course",
@@ -224,6 +229,8 @@ class AcademyService:
             "books": books,
             "days": [],
         }
+        if template:
+            metadata["template"] = template
         raw = payload.get("days", [])
         if not isinstance(raw, list) or len(raw) > 500:
             raise ValueError("Invalid course length")
@@ -235,6 +242,10 @@ class AcademyService:
         overview = _text(payload.get("overview", ""), "overview")
         with self._transaction():
             directory = self._course_dir(course_id)
+            if template and directory.exists():
+                if directory.is_symlink():
+                    raise ValueError("Invalid course directory")
+                return self._read_course(directory)
             directory.mkdir(parents=True, exist_ok=False)
             (directory / "daily").mkdir()
             for day in days:
