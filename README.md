@@ -233,6 +233,11 @@ PYTHONPATH=upstream:mathnb:. .venv/bin/python -m unittest discover -s mathnb_mar
 4. **诚实呈现：** 规划中的功能明确标记为未实现，不以静态演示冒充真实计算、AI 或自动批改。
 5. **逐步演进：** 在保留 Markdown、sidecar 资产和既有文档兼容性的前提下扩展学习功能。
 
+## Development skill and repository maintenance
+
+- [Math Notebook Development Skill](skills/math-notebook-development/SKILL.md)：可交给 ChatGPT Work 使用的项目开发规范、当前状态、目标架构、阶段路线、工作流与验收标准。
+- [Repository Consolidation Plan](docs/REPOSITORY_CONSOLIDATION.md)：main 与开发分支整合策略、保留清单和删除前审计要求。
+
 ## License
 
 依赖许可与第三方组件信息见 [docs/LIBRARIES.md](docs/LIBRARIES.md)。请在分发前同时遵守各第三方依赖的许可要求。
