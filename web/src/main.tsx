@@ -1,4 +1,7 @@
 import {Seminar,type Focus} from "./Seminar";
+import { JapaneseCourse } from "./JapaneseCourse";
+import { Overview } from "./Overview";
+import "./workbench.css";
 import {weeks} from "./curriculum";
 import {Planner,Tutor,Practice,MathText} from "./Study";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -1338,13 +1341,14 @@ function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () =
   );
 }
 
-type SectionId = "home" | "workbench" | "academy" | "classroom" | "notebook" | "laboratory" | "library" | "review" | "journal";
+type SectionId = "home" | "workbench" | "academy" | "classroom" | "notebook" | "japanese" | "laboratory" | "library" | "review" | "journal";
 const sections: { id: SectionId; label: string; en: string; icon: string }[] = [
   { id: "home", label: "学习首页", en: "Overview", icon: "⌂" },
   { id: "workbench", label: "学习工作台", en: "Workbench", icon: "▦" },
   { id: "academy", label: "课程学院", en: "Academy", icon: "▤" },
   { id: "classroom", label: "每日课堂", en: "Classroom", icon: "◫" },
   { id: "notebook", label: "数学笔记", en: "Notebook", icon: "✎" },
+  { id: "japanese", label: "日语学习", en: "Japanese", icon: "あ" },
   { id: "laboratory", label: "计算实验室", en: "Laboratory", icon: "⌘" },
   { id: "library", label: "教材与文献", en: "Library", icon: "▥" },
   { id: "review", label: "作业与复习", en: "Review", icon: "✓" },
@@ -1361,7 +1365,7 @@ function App() {
     if(section!==active&&document.querySelector('.study-workbench[data-unsaved="true"]')&&!confirm("离开并放弃未保存的更改？"))return;
     setActive(section);
   }
-  const [active, setActive] = useState<SectionId>("workbench");
+  const [active, setActive] = useState<SectionId>("home");
   const [summary, setSummary] = useState<{ blocks: number; code: number; ink: number; references: number } | null>(null);
   const [summaryError, setSummaryError] = useState("");
   useEffect(() => {
@@ -1383,7 +1387,7 @@ function App() {
       <aside id="sidebar" className="app-sidebar">
         <div className="brand-lockup">
           <div className="brand-mark">M</div>
-          <div><div className="brand-name">MATH NOTEBOOK</div><div className="brand-caption">PERSONAL WORKBENCH</div></div>
+          <div><div className="brand-name">LEARNING WORKBENCH</div><div className="brand-caption">PERSONAL STUDY SYSTEM</div></div>
         </div>
         <div className="sidebar-label">WORKSPACE</div>
         <nav className="side-nav" aria-label="主导航">
@@ -1400,71 +1404,11 @@ function App() {
       <div className="app-main">
         <div className="app-topbar">
           <button className="sidebar-toggle" aria-controls="sidebar" aria-expanded={!collapsed} aria-label={collapsed?"展开侧栏":"收起侧栏"} title={collapsed?"展开侧栏":"收起侧栏"} onClick={toggle}>☰</button>
-          <div className="breadcrumb">MATH NOTEBOOK <span>/</span> {activeSection.en.toUpperCase()}</div>
+          <div className="breadcrumb">LEARNING WORKBENCH <span>/</span> {activeSection.en.toUpperCase()}</div>
 
         </div>
-        {active === "notebook" ? <DocumentEditor /> : active === "academy" ? <Academy start={id=>{sessionStorage.setItem("newCourse",id);setActive("workbench")}} /> : active === "classroom" ? <Classroom onOpenNotebook={() => navigate("notebook")} onOpenAcademy={() => navigate("academy")} /> : active === "workbench" ? <StudyWorkbench onOpenNotebook={() => navigate("notebook")} onOpenAcademy={() => navigate("academy")} /> : active === "home" ? (
-          <main className="dashboard-page">
-            <section className="welcome-panel">
-              <div>
-
-                <h1>学习首页</h1>
-
-                <button className="welcome-action" onClick={() => setActive("workbench")}>进入综合学习工作台 <span>→</span></button>
-              </div>
-              <div className="welcome-geometry" aria-hidden="true">
-                <div className="geometry-ring ring-one" /><div className="geometry-ring ring-two" />
-                <div className="geometry-axis axis-x" /><div className="geometry-axis axis-y" />
-                <span className="geometry-point point-a" /><span className="geometry-point point-b" />
-                <span className="geometry-formula">f(x) = ∫ φ(t) dt</span>
-              </div>
-            </section>
-            <div className="section-heading">
-              <div><h2>学习工作台</h2></div>
-
-            </div>
-            <section className="dashboard-grid">
-              <button className="dashboard-card featured-card" onClick={() => navigate("academy")}>
-                <span className="card-index">01 / PLAN</span><span className="card-symbol">▤</span>
-                <strong>课程学院</strong><span className="card-link">规划一门课程 →</span>
-              </button>
-              <button className="dashboard-card" onClick={() => navigate("notebook")}>
-                <span className="card-index">02 / WRITE</span><span className="card-symbol">✎</span>
-                <strong>数学笔记</strong><span className="card-link">打开现有编辑器 →</span>
-              </button>
-              <button className="dashboard-card" onClick={() => setActive("laboratory")}>
-                <span className="card-index">03 / COMPUTE</span><span className="card-symbol">⌘</span>
-                <strong>计算实验室</strong><span className="card-link">查看计算工作流 →</span>
-              </button>
-              <button className="dashboard-card" onClick={() => setActive("library")}>
-                <span className="card-index">04 / READ</span><span className="card-symbol">▥</span>
-                <strong>教材与文献</strong><span className="card-link">进入个人书库 →</span>
-              </button>
-              <button className="dashboard-card" onClick={() => setActive("review")}>
-                <span className="card-index">05 / REVIEW</span><span className="card-symbol">✓</span>
-                <strong>作业与复习</strong><span className="card-link">查看复习系统 →</span>
-              </button>
-              <button className="dashboard-card" onClick={() => setActive("journal")}>
-                <span className="card-index">06 / DISCOVER</span><span className="card-symbol">▧</span>
-                <strong>数学周报</strong><span className="card-link">查看期刊规划 →</span>
-              </button>
-            </section>
-            <div className="section-heading lower-heading">
-              <div><h2>当前文档概况</h2></div>
-
-            </div>
-            <section className="project-summary">
-              {summary ? <>
-                <div className="summary-intro"><span className="summary-file">MD</span><div><strong>当前数学文档</strong><small>本地项目 · Markdown 与原始资产</small></div></div>
-                <div className="summary-stat"><strong>{summary.blocks}</strong><small>内容块</small></div>
-                <div className="summary-stat"><strong>{summary.ink}</strong><small>手写块</small></div>
-                <div className="summary-stat"><strong>{summary.code}</strong><small>Python 块</small></div>
-                <div className="summary-stat"><strong>{summary.references}</strong><small>教材引用</small></div>
-                <button className="summary-open" onClick={() => navigate("notebook")}>打开文档 →</button>
-              </> : <div className="summary-empty">{summaryError ? "当前文档尚未连接或需要登录。进入数学笔记即可打开现有工作台。" : "正在读取当前本地项目…"}</div>}
-            </section>
-
-          </main>
+        {active === "notebook" ? <DocumentEditor /> : active === "academy" ? <Academy start={id=>{sessionStorage.setItem("newCourse",id);setActive("workbench")}} /> : active === "classroom" ? <Classroom onOpenNotebook={() => navigate("notebook")} onOpenAcademy={() => navigate("academy")} /> : active === "workbench" ? <StudyWorkbench onOpenNotebook={() => navigate("notebook")} onOpenAcademy={() => navigate("academy")} /> : active === "japanese" ? <JapaneseCourse /> : active === "home" ? (
+          <Overview openMath={() => navigate("workbench")} openJapanese={() => navigate("japanese")} openAcademy={() => navigate("academy")} />
         ) : (
           <main className="module-placeholder">
 
