@@ -1,3 +1,9 @@
+import {Seminar,type Focus} from "./Seminar";
+import { JapaneseCourse } from "./JapaneseCourse";
+import { Overview } from "./Overview";
+import "./workbench.css";
+import {weeks} from "./curriculum";
+import {Planner,Tutor,Practice,MathText} from "./Study";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import Markdown from "react-markdown";
@@ -11,6 +17,7 @@ import { Reader } from "./Reader";
 import { exportHtml } from "./export";
 import {
   api,
+  id as newId,
   block as newBlock,
   fenced,
   source,
@@ -32,7 +39,7 @@ const names: Record<BlockType, string> = {
   image: "图片",
   unknown: "未知块（保留）",
 };
-function App() {
+function DocumentEditor() {
   const [project, setProject] = useState<Project | null>(null);
   const [dirty, setDirty] = useState(false);
   const [message, setMessage] = useState("正在读取文档…");
@@ -294,7 +301,7 @@ function App() {
     );
   return (
     <>
-      <header>
+      <header className="document-header">
         <div>
           <span className="eyebrow">MATH NOTEBOOK</span>
           <h1>数学笔记本</h1>
@@ -333,7 +340,7 @@ function App() {
         </div>
       </header>
       <main>
-        {!compute && <p className="notice">计算已关闭。正文、手写、图形和引用仍可编辑与保存。</p>}
+        {!compute && <p className="notice">计算已关闭</p>}
         {error && (
           <div role="alert" className="error">
             {error}
@@ -620,10 +627,800 @@ function App() {
         )}
       </main>
       <footer>
-        Markdown 与原始资产是文档本体。Python 仅在主动运行时参与计算。{" "}
+
         <a href="/third-party-notices.txt">开源组件许可</a>
       </footer>
     </>
+  );
+}
+
+
+type CourseKind = "course" | "competition" | "self-study" | "research";
+type DayStatus = "planned" | "learning" | "submitted" | "completed" | "review";
+function examText(text:string){
+  const [problem,review]=text.split("**交卷后复盘**");
+  return <><MathText text={problem}/>{review&&<details><summary>交卷后复盘</summary><MathText text={review}/></details>}</>
+}
+type AcademyDay = {
+  id: string; number: number; title: string; topics: string; reading: string;
+  assignment: string; status: DayStatus; notes: string;
+};
+type AcademyCourse = {
+  template?: string;
+  id: string; title: string; kind: CourseKind; status: string; target_date: string;
+  weekly_hours: string; days_per_week: string; current_level: string; goal: string;
+  books: string[]; overview: string; days: AcademyDay[]; created_at: string; updated_at: string;
+};
+type SyllabusImportResult = {
+  source: string; source_id: string; section_count: number; topic_count: number;
+  markdown: string; pdf_source?: string; page_count?: number; extracted_characters?: number;
+  sections: Array<{title:string;topics:string[];source_lines:number[]}>;
+};
+const emptyCourseDraft = {
+  title: "", kind: "course" as CourseKind, target_date: "", weekly_hours: "6",
+  days_per_week: "5", current_level: "", goal: "", books: "", overview: "",
+};
+const dayStatusLabels: Record<DayStatus, string> = {
+  planned: "待学习", learning: "学习中", submitted: "已提交", completed: "已完成", review: "需要复习",
+};
+
+function Academy({start}:{start:(id:string)=>void}) {
+  const [courses, setCourses] = useState<Array<Pick<AcademyCourse, "template" | "id" | "title" | "kind" | "status" | "target_date" | "updated_at"> & {day_count:number;completed_days:number}>>([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [course, setCourse] = useState<AcademyCourse | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [createDraft, setCreateDraft] = useState(emptyCourseDraft);
+  const [booksText, setBooksText] = useState("");
+  const [syllabusText, setSyllabusText] = useState("");
+  const [syllabusResult, setSyllabusResult] = useState<SyllabusImportResult | null>(null);
+  const [importingSyllabus, setImportingSyllabus] = useState(false);
+  const [addingDay, setAddingDay] = useState(false);
+  const [dayDraft, setDayDraft] = useState({title:"",topics:"",reading:"",assignment:""});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const loadCourses = useCallback(async () => {
+    setLoading(true);
+    try {
+      const rows = await api<typeof courses>("academy/courses");
+      setCourses(rows);
+      if (selectedId && !rows.some((row) => row.id === selectedId)) setSelectedId("");
+    } catch (e) { setError(String(e)); }
+    finally { setLoading(false); }
+  }, [selectedId]);
+
+  useEffect(() => { void loadCourses(); }, [loadCourses]);
+
+  useEffect(() => {
+    if (!selectedId) { setCourse(null); return; }
+    let alive = true;
+    setCourse(null);
+    api<AcademyCourse>("academy/course?id=" + encodeURIComponent(selectedId))
+      .then((data) => {
+        if (!alive) return;
+        setCourse(data);
+        setBooksText(data.books.join("\n"));
+        setError("");
+      })
+      .catch((e) => { if (alive) setError(String(e)); });
+    return () => { alive = false; };
+  }, [selectedId]);
+
+  function updateCourse<K extends keyof AcademyCourse>(key: K, value: AcademyCourse[K]) {
+    setCourse((current) => current ? { ...current, [key]: value } : current);
+  }
+  function updateDay(dayId: string, patch: Partial<AcademyDay>) {
+    setCourse((current) => current ? {
+      ...current, days: current.days.map((day) => day.id === dayId ? { ...day, ...patch } : day),
+    } : current);
+  }
+  async function createCourse(e: React.FormEvent) {
+    e.preventDefault();
+    if (!createDraft.title.trim()) return;
+    setSaving(true); setError("");
+    try {
+      const created = await api<AcademyCourse>("academy/courses", {
+        ...createDraft,
+        books: createDraft.books.split("\n").map((x) => x.trim()).filter(Boolean),
+      });
+      setCreateDraft(emptyCourseDraft);
+      setCreating(false);
+      await loadCourses();
+      setSelectedId(created.id);
+      setMessage("课程项目已保存为本地 Markdown 文件。");
+    } catch (e) { setError(String(e)); }
+    finally { setSaving(false); }
+  }
+  async function saveCourse() {
+    if (!course) return;
+    setSaving(true); setError("");
+    try {
+      const saved = await api<AcademyCourse>("academy/course", {
+        ...course, books: booksText.split("\n").map((x) => x.trim()).filter(Boolean),
+      });
+      setCourse(saved);
+      await loadCourses();
+      setMessage("已保存到本地工作区 · " + new Date(saved.updated_at).toLocaleString());
+    } catch (e) { setError(String(e)); }
+    finally { setSaving(false); }
+  }
+  async function addDay(e: React.FormEvent) {
+    e.preventDefault();
+    if (!course || !dayDraft.title.trim()) return;
+    const next: AcademyDay = {
+      id: newId(), number: Math.max(0, ...course.days.map((d) => d.number)) + 1,
+      title: dayDraft.title.trim(), topics: dayDraft.topics, reading: dayDraft.reading,
+      assignment: dayDraft.assignment, status: "planned", notes: "",
+    };
+    const updated = { ...course, days: [...course.days, next] };
+    setSaving(true); setError("");
+    try {
+      const saved = await api<AcademyCourse>("academy/course", updated);
+      setCourse(saved); await loadCourses();
+      setDayDraft({title:"",topics:"",reading:"",assignment:""});
+      setAddingDay(false); setMessage("已创建 Day " + next.number + "，并生成独立 Markdown 文件。");
+    } catch (e) { setError(String(e)); }
+    finally { setSaving(false); }
+  }
+  async function archiveCourse() {
+    if (!course || !confirm("将这个课程项目归档？文件不会删除。")) return;
+    setSaving(true);
+    try {
+      await api<AcademyCourse>("academy/archive", {id:course.id});
+      setSelectedId(""); await loadCourses(); setMessage("课程已归档，原始文件保留。");
+    } catch (e) { setError(String(e)); }
+    finally { setSaving(false); }
+  }
+
+  async function importSyllabus() {
+    if (!course || !syllabusText.trim()) return;
+    setImportingSyllabus(true); setError(""); setSyllabusResult(null);
+    try {
+      const result = await api<SyllabusImportResult>("academy/import-syllabus", {
+        id: course.id, text: syllabusText,
+      });
+      setSyllabusResult(result);
+      setMessage("考纲原文已单独归档，识别出 " + result.section_count + " 个章节和 " + result.topic_count + " 个知识条目。");
+    } catch (e) { setError(String(e)); }
+    finally { setImportingSyllabus(false); }
+  }
+
+  async function importSyllabusPdf(file: File) {
+    if (!course) return;
+    if (file.size > 32 * 1024 * 1024) {setError("PDF 超过 32 MiB 限制。");return;}
+    setImportingSyllabus(true); setError(""); setSyllabusResult(null);
+    try {
+      const response = await fetch("/api/academy/import-syllabus-pdf", {
+        method: "POST",
+        headers: {"Content-Type":"application/pdf","X-Course-Id":course.id},
+        body: file,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "PDF 导入失败");
+      setSyllabusResult(result as SyllabusImportResult);
+      setMessage("PDF 已保存原件并提取 " + result.page_count + " 页文字，识别出 " + result.section_count + " 个章节和 " + result.topic_count + " 个知识条目。");
+    } catch (e) {setError(String(e));}
+    finally {setImportingSyllabus(false);}
+  }
+  function appendParsedSyllabus() {
+    if (!course || !syllabusResult) return;
+    const heading = "\n\n# Imported exam syllabus\n\n";
+    updateCourse("overview", (course.overview.trim() ? course.overview.trim() + heading : "") + syllabusResult.markdown);
+    setMessage("结构化考纲已加入编辑区；请检查后点击保存课程。");
+  }
+
+  return (
+    <main className="academy-page">
+      <div className="academy-heading">
+        <div><h1>课程学院</h1>
+          </div>
+        <button className="welcome-action" onClick={() => {setCreating(true);setSelectedId("");setCourse(null);setError("");}}>＋ 新建学习项目</button>
+      </div>
+      {error && <div className="academy-alert" role="alert">{error}</div>}
+      {message && <div className="academy-message" role="status">{message}</div>}
+      {courses.some(c=>c.template==="yau-daily-96"&&c.status!=="archived")&&<button className="welcome-action" onClick={()=>start(courses.find(c=>c.template==="yau-daily-96"&&c.status!=="archived")!.id)}>进入逐日课程 →</button>}
+      <details><summary>其他课程模板</summary><Planner start={start}/></details>
+      <div className="academy-layout">
+        <aside className="course-rail">
+          <div className="course-rail-heading"><strong>MY COURSES</strong><span>{courses.length}</span></div>
+          {loading && <p className="academy-muted">正在读取本地课程…</p>}
+          {!loading && courses.length === 0 && <p className="academy-muted">暂无课程</p>}
+          {courses.map((item) => (
+            <button key={item.id} className={"course-list-item " + (selectedId === item.id ? "selected" : "")}
+              onClick={() => {setCreating(false);setSelectedId(item.id);setMessage("");}}>
+              <span className="course-kind">{item.kind === "competition" ? "竞赛备考" : item.kind === "research" ? "研究项目" : item.kind === "self-study" ? "自主学习" : "课程"}</span>
+              <strong>{item.title}</strong>
+              <span className="course-list-meta">{item.day_count} 个学习日 · {item.completed_days} 天完成</span>
+              <span className="course-progress"><i style={{width: (item.day_count ? item.completed_days/item.day_count*100 : 0) + "%"}} /></span>
+            </button>
+          ))}
+        </aside>
+        <section className="academy-workspace">
+          {creating ? (
+            <form className="academy-form" onSubmit={createCourse}>
+              <div className="form-eyebrow">NEW LEARNING PROJECT</div>
+              <h2>建立一门新课程</h2>
+
+              <label>课程 / 竞赛名称<input autoFocus required value={createDraft.title} onChange={(e)=>setCreateDraft({...createDraft,title:e.target.value})} placeholder="例如：计算数学竞赛备考" /></label>
+              <div className="academy-form-grid">
+                <label>项目类型<select value={createDraft.kind} onChange={(e)=>setCreateDraft({...createDraft,kind:e.target.value as CourseKind})}>
+                  <option value="course">系统课程</option><option value="competition">竞赛备考</option><option value="self-study">自主学习</option><option value="research">研究项目</option>
+                </select></label>
+                <label>目标日期<input type="date" value={createDraft.target_date} onChange={(e)=>setCreateDraft({...createDraft,target_date:e.target.value})}/></label>
+                <label>每周学习小时<input value={createDraft.weekly_hours} onChange={(e)=>setCreateDraft({...createDraft,weekly_hours:e.target.value})} placeholder="6"/></label>
+                <label>每周学习天数<input value={createDraft.days_per_week} onChange={(e)=>setCreateDraft({...createDraft,days_per_week:e.target.value})} placeholder="5"/></label>
+              </div>
+              <label>目前的数学基础<textarea rows={2} value={createDraft.current_level} onChange={(e)=>setCreateDraft({...createDraft,current_level:e.target.value})} placeholder="例如：微积分、线性代数；尚未系统学习数值分析。"/></label>
+              <label>学习目标<textarea rows={3} value={createDraft.goal} onChange={(e)=>setCreateDraft({...createDraft,goal:e.target.value})} placeholder="希望最终能够掌握什么？准备参加什么考试？"/></label>
+              <label>推荐教材 / 书目（一行一本）<textarea rows={3} value={createDraft.books} onChange={(e)=>setCreateDraft({...createDraft,books:e.target.value})} placeholder="Numerical Analysis — Burden & Faires&#10;..."/></label>
+              <label>考纲 / 初始大纲<textarea rows={5} value={createDraft.overview} onChange={(e)=>setCreateDraft({...createDraft,overview:e.target.value})} placeholder="可以先粘贴考纲、课程范围或你已经整理好的大纲 Markdown。"/></label>
+              <div className="academy-form-actions"><button type="button" className="quiet-button" onClick={()=>setCreating(false)}>取消</button><button className="welcome-action" disabled={saving}>{saving ? "保存中…" : "创建本地课程 →"}</button></div>
+            </form>
+          ) : course ? (
+            <div className="course-editor">
+              <div className="course-editor-top">
+                <div><div className="form-eyebrow">COURSE FILE · MARKDOWN</div><h2>{course.title}</h2><p className="academy-muted">创建于 {new Date(course.created_at).toLocaleDateString()} · 修改于 {new Date(course.updated_at).toLocaleDateString()}</p></div>
+                <div className="course-editor-actions"><button className="quiet-button" onClick={archiveCourse} disabled={saving}>归档</button><button className="welcome-action" onClick={saveCourse} disabled={saving}>{saving ? "保存中…" : "保存课程"}</button></div>
+              </div>
+              <div className="course-edit-grid">
+                <label>课程名称<input value={course.title} onChange={(e)=>updateCourse("title",e.target.value)}/></label>
+                <label>项目状态<select value={course.status} onChange={(e)=>updateCourse("status",e.target.value)}><option value="planning">规划中</option><option value="active">进行中</option><option value="paused">暂停</option><option value="completed">已完成</option><option value="archived">已归档</option></select></label>
+                <label>目标日期<input type="date" value={course.target_date} onChange={(e)=>updateCourse("target_date",e.target.value)}/></label>
+                <label>每周学习小时<input value={course.weekly_hours} onChange={(e)=>updateCourse("weekly_hours",e.target.value)}/></label>
+                <label>每周学习天数<input value={course.days_per_week} onChange={(e)=>updateCourse("days_per_week",e.target.value)}/></label>
+                <label className="wide-field">当前基础<textarea rows={2} value={course.current_level} onChange={(e)=>updateCourse("current_level",e.target.value)}/></label>
+                <label className="wide-field">学习目标<textarea rows={3} value={course.goal} onChange={(e)=>updateCourse("goal",e.target.value)}/></label>
+                <label className="wide-field">推荐教材 / 书目（一行一本）<textarea rows={3} value={booksText} onChange={(e)=>setBooksText(e.target.value)}/></label>
+                <label className="wide-field">考纲与课程大纲（Markdown）<textarea className="syllabus-editor" rows={9} value={course.overview} onChange={(e)=>updateCourse("overview",e.target.value)} placeholder="# Syllabus&#10;&#10;在这里整理考纲、章节安排和阶段目标。"/></label>
+              </div>
+              <section className="syllabus-import">
+                <div className="syllabus-import-heading"><div><div className="form-eyebrow">SOURCE IMPORT · REVIEW REQUIRED</div><h3>导入考试大纲</h3></div><span className="source-stamp">ORIGINAL KEPT</span></div>
+                <label>考纲原文<textarea rows={6} value={syllabusText} onChange={(e)=>{setSyllabusText(e.target.value);setSyllabusResult(null);}} placeholder={"例如：\n第一章 数学分析\n1. 极限与连续\n2. 微分中值定理\n第二章 线性代数\n1. 矩阵与线性方程组"}/></label>
+                <div className="syllabus-import-actions"><button className="quiet-button" onClick={importSyllabus} disabled={importingSyllabus || !syllabusText.trim()}>{importingSyllabus ? "正在归档与解析…" : "保存文本并解析"}</button><label className="pdf-import-control">选择 PDF 考纲<input type="file" accept="application/pdf,.pdf" disabled={importingSyllabus} onChange={(e)=>{const file=e.currentTarget.files?.[0];if(file) void importSyllabusPdf(file);e.currentTarget.value="";}}/></label>{syllabusResult && <button className="welcome-action" onClick={appendParsedSyllabus}>加入课程大纲</button>}</div>
+                {syllabusResult && <div className="syllabus-preview">
+                  <div className="syllabus-preview-meta"><strong>解析预览</strong><span>{syllabusResult.section_count} 个章节 · {syllabusResult.topic_count} 个条目</span></div>
+                  {syllabusResult.sections.map((section,index)=><div className="parsed-section" key={index}><strong>{index+1}. {section.title}</strong><ul>{section.topics.map((topic,i)=><li key={i}>{topic}</li>)}</ul><small>来源行：{section.source_lines.join(", ")}</small></div>)}
+                  <p className="source-path">提取文本：{syllabusResult.source}{syllabusResult.pdf_source ? " · PDF 原件：" + syllabusResult.pdf_source + " · " + syllabusResult.page_count + " 页" : ""}</p>
+                </div>}
+              </section>
+              <div className="daily-heading"><div><div className="form-eyebrow">DAILY CURRICULUM</div><h3>逐日学习计划 <span>{course.days.length}</span></h3></div><button className="quiet-button" onClick={()=>setAddingDay((v)=>!v)}>{addingDay ? "收起" : "＋ 添加学习日"}</button></div>
+              {addingDay && <form className="day-create-form" onSubmit={addDay}>
+                <label>学习日标题<input required autoFocus value={dayDraft.title} onChange={(e)=>setDayDraft({...dayDraft,title:e.target.value})} placeholder="例如：Newton 插值多项式"/></label>
+                <label>知识点<textarea rows={2} value={dayDraft.topics} onChange={(e)=>setDayDraft({...dayDraft,topics:e.target.value})} placeholder="今天要学习的定义、定理、方法…"/></label>
+                <label>教材阅读<textarea rows={2} value={dayDraft.reading} onChange={(e)=>setDayDraft({...dayDraft,reading:e.target.value})} placeholder="书名、章节、页码和阅读目标…"/></label>
+                <label>Assignment<textarea rows={3} value={dayDraft.assignment} onChange={(e)=>setDayDraft({...dayDraft,assignment:e.target.value})} placeholder="证明题、计算题、编程题或建模任务…"/></label>
+                <button className="welcome-action" disabled={saving}>{saving ? "正在创建…" : "创建学习日"}</button>
+              </form>}
+              {course.days.length === 0 && <div className="academy-empty"><strong>暂无学习日</strong></div>}
+              <div className="daily-list">{course.days.map((day)=>(
+                <details className="daily-card" key={day.id}>
+                  <summary><span className="day-number">{String(day.number).padStart(2,"0")}</span><span className="day-title">{day.title}</span><span className={"day-status status-"+day.status}>{dayStatusLabels[day.status]}</span></summary>
+                  <div className="daily-fields">
+                    <label>标题<input value={day.title} onChange={(e)=>updateDay(day.id,{title:e.target.value})}/></label>
+                    <label>状态<select value={day.status} onChange={(e)=>updateDay(day.id,{status:e.target.value as DayStatus})}>{Object.entries(dayStatusLabels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+                    <label className="wide-field">知识点<textarea rows={2} value={day.topics} onChange={(e)=>updateDay(day.id,{topics:e.target.value})}/></label>
+                    <label className="wide-field">{course.template==="yau-daily-96"?"LaTeX 写作":"教材阅读"}<textarea rows={2} value={day.reading} onChange={(e)=>updateDay(day.id,{reading:e.target.value})}/></label>
+                    <label className="wide-field">Assignment<textarea rows={3} value={day.assignment} onChange={(e)=>updateDay(day.id,{assignment:e.target.value})}/></label>
+                    <label className="wide-field">个人学习记录<textarea rows={3} value={day.notes} onChange={(e)=>updateDay(day.id,{notes:e.target.value})}/></label>
+                  </div>
+                </details>
+              ))}</div>
+              <div className="academy-bottom-save"><button className="welcome-action" onClick={saveCourse} disabled={saving}>{saving ? "保存中…" : "保存所有修改"}</button></div>
+            </div>
+          ) : (
+            <div className="academy-empty large-empty">
+              <div className="placeholder-icon">▤</div><h2>{courses.length ? "选择课程" : "暂无课程"}</h2>
+
+              <button className="welcome-action" onClick={()=>setCreating(true)}>＋ 新建学习项目</button>
+            </div>
+          )}
+        </section>
+      </div>
+
+    </main>
+  );
+}
+
+
+function Classroom({ onOpenNotebook, onOpenAcademy }: { onOpenNotebook: () => void; onOpenAcademy: () => void }) {
+  const [courses, setCourses] = useState<Array<{id:string;title:string;kind:string;status:string;day_count:number}>>([]);
+  const [courseId, setCourseId] = useState("");
+  const [course, setCourse] = useState<AcademyCourse | null>(null);
+  const [dayId, setDayId] = useState("");
+  const [notes, setNotes] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    api<typeof courses>("academy/courses").then((rows) => {
+      if (!alive) return;
+      const activeRows = rows.filter((row) => row.status !== "archived");
+      setCourses(activeRows);
+      if (!courseId && activeRows.length) setCourseId(activeRows[0].id);
+      setLoading(false);
+    }).catch((e) => { if (alive) {setError(String(e));setLoading(false);} });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!courseId) {setCourse(null);return;}
+    let alive = true;
+    api<AcademyCourse>("academy/course?id=" + encodeURIComponent(courseId)).then((data) => {
+      if (!alive) return;
+      setCourse(data);
+      const nextDay = data.days.find((day) => day.status === "learning") || data.days.find((day) => day.status === "planned") || data.days[0];
+      setDayId(nextDay?.id || "");
+      setNotes(nextDay?.notes || "");
+      setError("");
+    }).catch((e) => {if (alive) setError(String(e));});
+    return () => {alive = false;};
+  }, [courseId]);
+
+  const selectedDay = course?.days.find((day) => day.id === dayId) || null;
+  useEffect(() => { setNotes(selectedDay?.notes || ""); }, [dayId, course?.id]);
+
+  async function saveDay(patch: Partial<AcademyDay>) {
+    if (!course || !selectedDay) return;
+    const updatedDays = course.days.map((day) => day.id === selectedDay.id ? {...day,...patch} : day);
+    setSaving(true);setError("");setMessage("");
+    try {
+      const saved = await api<AcademyCourse>("academy/course", {id:course.id,days:updatedDays});
+      setCourse(saved);
+      const savedDay = saved.days.find((day)=>day.id===selectedDay.id);
+      setNotes(savedDay?.notes || "");
+      setMessage("学习记录已保存到本地 Markdown。");
+    } catch(e) {setError(String(e));}
+    finally {setSaving(false);}
+  }
+
+  return (
+    <main className="classroom-page">
+      <div className="academy-heading">
+        <div><h1>每日课堂</h1></div>
+        <button className="quiet-button" onClick={onOpenNotebook}>打开数学笔记本 ↗</button>
+      </div>
+      {error && <div className="academy-alert" role="alert">{error}</div>}
+      {message && <div className="academy-message" role="status">{message}</div>}
+      {loading ? <div className="academy-empty">正在读取课程…</div> : courses.length === 0 ? (
+        <div className="academy-empty large-empty"><div className="placeholder-icon">◫</div><h2>暂无课程</h2><button className="welcome-action" onClick={onOpenAcademy}>前往课程学院</button></div>
+      ) : (
+        <div className="classroom-layout">
+          <aside className="classroom-course-select">
+            <label>当前课程<select value={courseId} onChange={(e)=>setCourseId(e.target.value)}>{courses.map((item)=><option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
+            <div className="classroom-day-list"><div className="course-rail-heading"><strong>DAILY PLAN</strong><span>{course?.days.length || 0}</span></div>
+              {course?.days.map((day)=><button key={day.id} className={"classroom-day-item "+(dayId===day.id?"selected":"")} onClick={()=>setDayId(day.id)}><span className="day-number">{String(day.number).padStart(2,"0")}</span><span><strong>{day.title}</strong><small>{dayStatusLabels[day.status]}</small></span></button>)}
+              {course && course.days.length===0 && <p className="academy-muted">暂无学习日</p>}
+            </div>
+          </aside>
+          <section className="classroom-content">
+            {!course || !selectedDay ? <div className="academy-empty large-empty"><h2>暂无学习日</h2></div> : <>
+              <div className="classroom-title-row"><div><div className="form-eyebrow">{course.title.toUpperCase()} · DAY {String(selectedDay.number).padStart(3,"0")}</div><h2>{selectedDay.title}</h2></div><span className={"day-status status-"+selectedDay.status}>{dayStatusLabels[selectedDay.status]}</span></div>
+              {course.template==="yau-daily-96"&&selectedDay.number<=92?<Seminar key={selectedDay.id} day={selectedDay}/>:<>
+              <section className="classroom-section"><div className="classroom-section-label">01 · LEARNING OBJECTIVES</div><h3>今天要学什么</h3><MathText text={selectedDay.topics}/></section>
+              <section className="classroom-section"><div className="classroom-section-label">02 · READING</div><h3>{course.template==="yau-daily-96"?"LaTeX 写作":"教材阅读"}</h3><MathText text={selectedDay.reading}/></section>
+              <section className="classroom-section"><div className="classroom-section-label">03 · ASSIGNMENT</div><h3>今日作业</h3><div className="assignment-copy">{examText(selectedDay.assignment)}</div><button className="quiet-button" onClick={onOpenNotebook}>打开数学笔记本完成作业 →</button></section>
+              </>}
+              <section className="classroom-section classroom-notes"><div className="classroom-section-label">04 · LEARNING JOURNAL</div><h3>我的学习记录</h3><textarea rows={8} value={notes} onChange={(e)=>setNotes(e.target.value)} placeholder="学习记录"/><div className="classroom-actions"><button className="quiet-button" onClick={()=>saveDay({notes})} disabled={saving}>{saving?"保存中…":"保存学习记录"}</button><button className="welcome-action" onClick={()=>saveDay({notes,status:"completed"})} disabled={saving}>{saving?"保存中…":"标记今天已完成"}</button></div></section>
+            </>}
+          </section>
+        </div>
+      )}
+    </main>
+  );
+}
+
+
+type WorkMode = "assist" | "reading" | "project";
+type Folder={token:string;folder:string;files:string[]};
+let lastFolder:Folder|null=null;
+function StudyWorkbench({ onOpenAcademy, onOpenNotebook }: { onOpenAcademy: () => void; onOpenNotebook: () => void }) {
+  const [courses, setCourses] = useState<Array<{id:string;title:string;status:string}>>([]);
+  const [courseId, setCourseId] = useState("");
+  const [course, setCourse] = useState<AcademyCourse | null>(null);
+  const [dayId, setDayId] = useState("");
+  const [project, setProject] = useState<Project | null>(null);
+  const [note, setNote] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [mode, setMode] = useState<WorkMode>("assist");
+  const [noteView, setNoteView] = useState<"edit" | "preview">("edit");
+  const [readerOpen, setReaderOpen] = useState(false);
+
+  const [selectedText, setSelectedText] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [login, setLogin] = useState(false);
+  const [token, setToken] = useState("");
+  const readerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let alive = true;
+    api<{authenticated:boolean}>("status").then(async(status)=>{
+      if(!alive)return;
+      if(!status.authenticated){setLogin(true);setLoading(false);return;}
+      const [rows,doc]=await Promise.all([
+        api<Array<{id:string;title:string;status:string}>>("academy/courses"),
+        api<Project>("document"),
+      ]);
+      if(!alive)return;
+      setCourses(rows.filter((row)=>row.status!=="archived"));
+      const firstCourse=rows.find(row=>row.id===sessionStorage.getItem("newCourse"))||rows.find((row)=>row.status==="active")||rows.find((row)=>row.status!=="archived");
+      sessionStorage.removeItem("newCourse");
+      if(firstCourse)setCourseId(firstCourse.id);
+      setProject(doc);
+      const textBlock = doc.blocks.find((block)=>block.type==="text"&&block.kind==="study-note");
+      setNote(lastFolder?"":textBlock?.body || "");
+      setLoading(false);
+    }).catch((e)=>{if(alive){setError(String(e));setLoading(false);}});
+    return ()=>{alive=false;};
+  }, []);
+
+  useEffect(()=>{
+    if(!courseId){setCourse(null);setDayId("");return;}
+    let alive=true;
+    api<AcademyCourse>("academy/course?id="+encodeURIComponent(courseId))
+      .then((data)=>{
+        if(!alive)return;
+        setCourse(data);
+        const target=data.days.find((day)=>day.status==="learning")||data.days.find((day)=>day.status==="planned")||data.days[0];
+        setDayId(target?.id||"");
+        setError("");
+      }).catch((e)=>{if(alive)setError(String(e));});
+    return ()=>{alive=false;};
+  },[courseId]);
+
+  const day=course?.days.find((item)=>item.id===dayId)||null;
+  const daily=course?.template==="yau-daily-96";
+  const [focus,setFocus]=useState<Focus>();
+  const activeFocus=daily&&focus?.id===day?.id?focus:undefined;
+  const inkKind = day ? `study-workbench:${day.id}` : "study-workbench";
+  const inkBlock=project?.blocks.find((block)=>block.type==="ink"&&block.kind===inkKind)
+    || (day && course?.days[0]?.id===day.id
+      ? project?.blocks.find((block)=>block.type==="ink"&&block.kind==="study-workbench")
+      : null)
+    || null;
+  const readerBlock=project?.blocks.find((block)=>block.type==="reference"&&block.ref)||null;
+  const inkValue=inkBlock&&project
+    ? ((project.assets[inkBlock.id] as Ink | undefined) || {schema:"mathnb.ink",version:1,id:inkBlock.id,unit:"doc",strokes:[]})
+    : null;
+
+
+  const [folder,selectFolder]=useState<Folder|null>(lastFolder);
+  function setFolder(next:Folder|null){lastFolder=next;selectFolder(next)}
+  const [filename,setFilename]=useState("");
+  const [opened,setOpened]=useState("");
+  const [digest,setDigest]=useState<string|null>(null);
+  const [fileDirty,setFileDirty]=useState(false);
+  const [original,setOriginal]=useState("");
+  const [choosing,setChoosing]=useState(false);
+  const unsaved=dirty||fileDirty;
+  const fileName=filename.trim().replace(/\.md$/i,"")+(filename.trim().match(/\.md$/i)?.[0]||".md");
+  const projectNote=()=>project?.blocks.find(b=>b.kind==="study-note"&&b.type==="text")?.body||"";
+
+  useEffect(()=>{
+    function prevent(e:BeforeUnloadEvent){if(unsaved){e.preventDefault();e.returnValue=""}}
+    function shortcut(e:KeyboardEvent){
+      if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="s"){
+        e.preventDefault();
+        if(unsaved&&!saving&&!choosing)void saveNotebook();
+      }
+    }
+    window.addEventListener("beforeunload",prevent);
+    window.addEventListener("keydown",shortcut);
+    return ()=>{window.removeEventListener("beforeunload",prevent);window.removeEventListener("keydown",shortcut)}
+  });
+  function switchFile(name:string,body:string,hash:string|null){
+    setOriginal(body);setNote(body);setFilename(name);setOpened(name);setDigest(hash);setFileDirty(false);
+    setMessage("");setError("");setNoteView("edit");
+  }
+  async function chooseFolder(){
+    if(unsaved)return;
+    setChoosing(true);setError("");
+    try{
+      const chosen=await api<Folder|null>("notes/choose",{});
+      if(chosen){setFolder(chosen);switchFile("","",null)}
+    }catch(e){setError(String(e))}finally{setChoosing(false)}
+  }
+  async function openFile(name:string){
+    if(!folder||unsaved)return;
+    if(!name){switchFile("","",null);return}
+    setChoosing(true);
+    try{
+      const r=await api<{body:string;digest:string}>("notes/open",{token:folder.token,name});
+      switchFile(name,r.body,r.digest)
+    }catch(e){setError(String(e))}finally{setChoosing(false)}
+  }
+  function editNote(value:string){
+    setNote(value);setMessage("");
+    if(folder)setFileDirty(true);else setDirty(true);
+  }
+  async function saveNotebook(){
+    if(!project)return;
+    setSaving(true);setError("");setMessage("");
+    try{
+      if(folder&&(fileDirty||fileName!==opened)){
+        if(!filename.trim()||fileName.toLowerCase()===".md")throw Error("请输入文件名");
+        const saved=await api<{digest:string}>("notes/save",{token:folder.token,name:fileName,body:note,digest:fileName===opened?digest:null});
+        setOriginal(note);setDigest(saved.digest);setOpened(fileName);setFilename(fileName);setFileDirty(false);
+        if(!folder.files.includes(fileName))setFolder({...folder,files:[...folder.files,fileName].sort()});
+      }
+      if(dirty){
+        const blocks=[...project.blocks];
+        if(!folder){
+          const index=blocks.findIndex(b=>b.type==="text"&&b.kind==="study-note");
+          if(index>=0)blocks[index]={...blocks[index],body:note};
+          else blocks.unshift({...newBlock("text"),kind:"study-note",title:"学习工作台笔记",body:note});
+        }
+        const saved=await api<Project>("document",{...project,blocks});
+        setProject(saved);setDirty(false);
+      }
+      setMessage("已保存");
+    }catch(e){setError(String(e))}
+    finally{setSaving(false)}
+  }
+
+  function updateInk(value:Ink) {
+    if(!project||!inkBlock)return;
+    setProject({...project,assets:{...project.assets,[inkBlock.id]:value}});
+    setDirty(true);
+  }
+
+  function addHandwriting() {
+    if(!project)return;
+    if(!day)return;
+    const block={...newBlock("ink"),kind:`study-workbench:${day.id}`,title:`Day ${String(day.number).padStart(3,"0")} 手写作业`};
+    const asset:Ink={schema:"mathnb.ink",version:1,id:block.id,unit:"doc",strokes:[]};
+    setProject({...project,blocks:[...project.blocks,block],assets:{...project.assets,[block.id]:asset}});
+    setDirty(true);
+  }
+
+  function updateReader(block:Block) {
+    if(!project)return;
+    setProject({...project,blocks:project.blocks.map((item)=>item.id===block.id?block:item)});
+    setDirty(true);
+  }
+
+  function openReading() {
+    setMode("reading");
+    setReaderOpen(true);
+    window.setTimeout(()=>readerRef.current?.scrollIntoView({behavior:"smooth",block:"start"}),80);
+  }
+
+  if(login) return (
+    <main className="login">
+      <h1>Math Notebook</h1>
+      <form onSubmit={async(e)=>{e.preventDefault();try{await api("login",{token});setToken("");window.location.reload();}catch(err){setError(String(err));}}}>
+        <label>访问口令<input aria-label="访问口令" type="password" value={token} onChange={(e)=>setToken(e.target.value)} autoFocus /></label>
+        <button className="primary" disabled={!token}>进入学习工作台</button>
+        {error&&<p role="alert" className="error">{error}</p>}
+      </form>
+    </main>
+  );
+
+  return (
+    <main className="study-workbench" data-unsaved={unsaved||saving}>
+      <div className="study-workbench-head">
+        <div className="study-title">
+
+          <h1>学习工作台</h1>
+
+        </div>
+        <div className="study-mode-switch" role="tablist" aria-label="工作模式">
+          <button role="tab" aria-selected={mode==="assist"} className={mode==="assist"?"selected":""} onClick={()=>setMode("assist")}>AI 辅助学习</button>
+          <button role="tab" aria-selected={mode==="reading"} className={mode==="reading"?"selected":""} onClick={openReading}>▤ 教材阅读</button>
+          <button role="tab" aria-selected={mode==="project"} className={mode==="project"?"selected":""} onClick={()=>{setMode("project");onOpenAcademy();}}>⌘ 项目模式</button>
+        </div>
+      </div>
+
+      {error&&<div className="academy-alert" role="alert">{error}</div>}
+      {message&&<div className="academy-message" role="status">{message}</div>}
+
+      <div className="study-grid">
+        <section className="study-panel note-panel">
+          <div className="study-panel-heading">
+            <div><div className="study-kicker">01 / NOTEBOOK</div><h2>数学笔记</h2></div>
+            <span className={unsaved?"study-unsaved":"study-saved"}>{unsaved?"未保存":folder?"本地文件":"项目笔记"}</span>
+          </div>
+          <div className="file-controls">
+            <div className="row-actions">
+              <button disabled={unsaved||saving||choosing||loading} onClick={chooseFolder}>{choosing?"打开中…":folder?"更换文件夹":"打开本地文件夹"}</button>
+              {fileDirty&&<button disabled={saving} onClick={()=>{if(confirm("放弃此文件的修改？"))switchFile(opened,original,digest)}}>撤销修改</button>}
+              {folder&&<button disabled={unsaved||saving||choosing} onClick={()=>{setFolder(null);switchFile("",projectNote(),null)}}>返回项目笔记</button>}
+            </div>
+            {folder&&<>
+              <label>{folder.folder}<select aria-label="Markdown 文件" disabled={unsaved||saving||choosing} value={opened} onChange={e=>openFile(e.target.value)}>
+                <option value="">＋ 新建 Markdown</option>
+                {folder.files.map(f=><option key={f}>{f}</option>)}
+              </select></label>
+              <input aria-label="文件名" disabled={saving||choosing} placeholder="文件名.md" value={filename} onChange={e=>setFilename(e.target.value)}/>
+            </>}
+          </div>
+          <div className="note-tools">
+            <div className="note-format-tags"><span>Markdown</span><span>LaTeX</span></div>
+            <div className="note-view-switch" role="group" aria-label="笔记视图">
+              <button aria-pressed={noteView==="edit"} className={noteView==="edit"?"active":""} onClick={()=>setNoteView("edit")}>编辑</button>
+              <button aria-pressed={noteView==="preview"} className={noteView==="preview"?"active":""} onClick={()=>setNoteView("preview")}>预览</button>
+            </div>
+            {!folder&&<button className="note-full-editor" onClick={onOpenNotebook}>完整编辑器 ↗</button>}
+          </div>
+          {noteView==="edit" ? <>
+            <label className="study-note-label" htmlFor="study-note-editor">Markdown / LaTeX 源码</label>
+            <textarea id="study-note-editor" className="study-note-editor" disabled={choosing||saving||loading} value={note} onChange={e=>editNote(e.target.value)} placeholder="# 今日笔记" />
+          </> : <>
+            <div className="study-preview-heading"><span>RENDERED NOTE</span><span>KaTeX · GFM</span></div>
+            <div className="study-note-preview prose note-preview-expanded">
+              {note.trim()?<Markdown remarkPlugins={[remarkGfm,remarkMath]} rehypePlugins={[rehypeKatex]}>{note}</Markdown>:<p className="study-placeholder">空笔记</p>}
+            </div>
+          </>}
+          <div className="study-note-footer">
+            <span>{folder?folder.folder+"/"+(filename.trim()?fileName:"…"):"notebook.md"}</span>
+            <button className="welcome-action" onClick={()=>void saveNotebook()} disabled={choosing||saving||(!unsaved&&!(folder&&filename.trim()&&fileName!==opened))}>{saving?"保存中…":folder&&opened&&fileName!==opened?"另存为":"保存笔记"}</button>
+          </div>
+        </section>
+
+        <section className="study-panel lesson-panel">
+          <div className="study-panel-heading">
+            <div><div className="study-kicker">02 / TODAY'S STUDY</div><h2>今日学习</h2></div>
+            <span className="study-date">{new Date().toLocaleDateString("zh-CN",{year:"numeric",month:"2-digit",day:"2-digit"})}</span>
+          </div>
+          {loading?<p className="study-placeholder">正在读取课程与文档…</p>:<>
+            <label className="study-course-select">当前学习项目
+              <select value={courseId} onChange={(e)=>setCourseId(e.target.value)}>
+                <option value="">选择课程项目</option>
+                {courses.map((item)=><option key={item.id} value={item.id}>{item.title}</option>)}
+              </select>
+            </label>
+            {course&&<>
+              <div className="study-progress-card">
+                <div className="study-progress-meta"><span>{course.title}</span><strong>{course.days.filter((item)=>item.status==="completed").length} / {course.days.length} DAYS</strong></div>
+                <div className="study-progress-track"><i style={{width:(course.days.length?course.days.filter((item)=>item.status==="completed").length/course.days.length*100:0)+"%"}}/></div>
+                <div className="study-day-select"><label>学习日<select value={dayId} onChange={(e)=>setDayId(e.target.value)}>{course.days.map((item)=><option key={item.id} value={item.id}>Day {String(item.number).padStart(3,"0")} · {item.title}</option>)}</select></label></div>
+              </div>
+              {day?<div className="study-assignment">
+                <div className="study-day-heading"><span>DAY {String(day.number).padStart(3,"0")}</span><span className={"day-status status-"+day.status}>{dayStatusLabels[day.status]}</span></div>
+                <h3>{day.title}</h3>
+                {daily&&day.number<=92?<Seminar key={day.id} day={day} onFocus={setFocus} append={v=>{editNote(note+v);setNoteView("edit")}}/>:<>
+                <div className="study-task-block"><strong>今日知识点</strong><MathText text={day.topics}/></div>
+                <div className="study-task-block"><strong>{daily?"LaTeX 写作":"教材阅读"}</strong><MathText text={day.reading}/></div>
+                {daily?<details className="study-kit" open={day.number>=93}><summary>{day.number>=93?"限时训练":"今日作业"}</summary>{examText(day.assignment)}</details>:<div className="study-task-block assignment-task"><strong>ASSIGNMENT</strong><MathText text={day.assignment}/></div>}
+                <Practice original={day.assignment===weeks[0].days[0].assignment} key={day.id} number={day.number} standard={course.title.startsWith("应用与计算数学 × LaTeX")} append={v=>{if(saving||choosing)return;editNote(note+v);setNoteView("edit")}}/>
+                </>}
+                <div className="study-handwriting">
+                  <div className="study-handwriting-head"><strong>手写作业区</strong><span>触控笔 / 鼠标 / 触控板</span></div>
+                  {inkValue?<InkEditor value={inkValue} onChange={updateInk}/>:<div className="study-handwriting-empty"><span>✎</span><button onClick={addHandwriting}>＋ 创建本日手写页</button></div>}
+                </div>
+                <button className="study-complete-button" onClick={async()=>{
+                  if(!course)return;
+                  const days=course.days.map((item)=>item.id===day.id?{...item,status:"completed" as DayStatus}:item);
+                  try{const saved=await api<AcademyCourse>("academy/course",{...course,days});setCourse(saved);if(daily){setMessage("已完成。可从学习日选择下一课。");return}const next=saved.days.find(d=>d.status==="planned"||d.status==="learning");if(next)setDayId(next.id);setMessage(next?"已完成，已打开下一课。":"已完成。");}
+                  catch(e){setError(String(e));}
+                }}>标记今日学习完成</button>
+              </div>:<div className="study-empty"><button onClick={onOpenAcademy}>前往课程学院添加 →</button></div>}
+            </>}
+            {!course&&<div className="study-empty"><button onClick={onOpenAcademy}>建立 / 管理课程 →</button></div>}
+          </>}
+        </section>
+
+        <section className="study-panel assistant-panel">
+          <div className="study-panel-heading">
+            <div><div className="study-kicker">03 / AI TUTOR</div><h2>AI 助教</h2></div>
+
+          </div>
+          <div className="assistant-context">
+            <span>当前上下文</span>
+            <strong>{course?.title||"尚未选择课程"}</strong>
+            <small>{day?("Day "+day.number+" · "+day.title):""}</small>
+            {selectedText&&<blockquote className="assistant-selection">教材选区：{selectedText}</blockquote>}
+          </div>
+          <Tutor key={day?.id||"none"} courseId={course?.id||""} dayId={day?.id||""} selection={selectedText}
+            attempt={activeFocus?.draft||""} exam={!!(daily&&day&&day.number>=93)}
+            context={day&&course?[course.title,day.title,...(activeFocus&&activeFocus.mode!=="原课"?["当前环节："+activeFocus.mode,activeFocus.question]:[day.topics,day.reading,day.assignment.split("**交卷后复盘**")[0]])].join("\n"):""}/>
+          <div className={"study-reader "+(readerOpen?"is-open":"")} ref={readerRef}>
+            <div className="study-reader-heading">
+              <div><div className="study-kicker">04 / TEXTBOOK LINK</div><strong>教材联动 · 划词阅读</strong></div>
+              <div className="study-reader-actions">
+                <button aria-expanded={readerOpen} onClick={()=>setReaderOpen((value)=>!value)}>{readerOpen?"收起教材":"展开教材"}</button>
+                <button onClick={onOpenNotebook}>管理教材 ↗</button>
+              </div>
+            </div>
+            {readerOpen&&<>
+              {readerBlock&&project?<Reader block={readerBlock} onChange={updateReader} onQuoteSelected={setSelectedText}/>:<div className="study-reader-empty"><button onClick={onOpenNotebook}>在数学笔记中添加教材引用</button></div>}
+
+            </>}
+          </div>
+        </section>
+      </div>
+
+    </main>
+  );
+}
+
+type SectionId = "home" | "workbench" | "academy" | "classroom" | "notebook" | "japanese" | "laboratory" | "library" | "review" | "journal";
+const sections: { id: SectionId; label: string; en: string; icon: string }[] = [
+  { id: "home", label: "学习首页", en: "Overview", icon: "⌂" },
+  { id: "workbench", label: "学习工作台", en: "Workbench", icon: "▦" },
+  { id: "academy", label: "课程学院", en: "Academy", icon: "▤" },
+  { id: "classroom", label: "每日课堂", en: "Classroom", icon: "◫" },
+  { id: "notebook", label: "数学笔记", en: "Notebook", icon: "✎" },
+  { id: "japanese", label: "日语学习", en: "Japanese", icon: "あ" },
+  { id: "laboratory", label: "计算实验室", en: "Laboratory", icon: "⌘" },
+  { id: "library", label: "教材与文献", en: "Library", icon: "▥" },
+  { id: "review", label: "作业与复习", en: "Review", icon: "✓" },
+  { id: "journal", label: "数学周报", en: "Math Journal", icon: "▧" },
+];
+
+function App() {
+  const [collapsed,collapse]=useState(()=>localStorage.getItem("sidebar")==="hidden");
+  function toggle(){
+    localStorage.setItem("sidebar",collapsed?"visible":"hidden");
+    collapse(!collapsed);
+  }
+  function navigate(section:SectionId){
+    if(section!==active&&document.querySelector('.study-workbench[data-unsaved="true"]')&&!confirm("离开并放弃未保存的更改？"))return;
+    setActive(section);
+  }
+  const [active, setActive] = useState<SectionId>("home");
+  const [summary, setSummary] = useState<{ blocks: number; code: number; ink: number; references: number } | null>(null);
+  const [summaryError, setSummaryError] = useState("");
+  useEffect(() => {
+    let alive = true;
+    api<Project>("document").then((data) => {
+      if (!alive) return;
+      setSummary({
+        blocks: data.blocks.length,
+        code: data.blocks.filter((b) => b.type === "code").length,
+        ink: data.blocks.filter((b) => b.type === "ink").length,
+        references: data.blocks.filter((b) => b.type === "reference").length,
+      });
+    }).catch((error) => { if (alive) setSummaryError(String(error)); });
+    return () => { alive = false; };
+  }, [active]);
+  const activeSection = sections.find((item) => item.id === active) || sections[0];
+  return (
+    <div className={"app-shell"+(collapsed?" collapsed":"")}>
+      <aside id="sidebar" className="app-sidebar">
+        <div className="brand-lockup">
+          <div className="brand-mark">M</div>
+          <div><div className="brand-name">LEARNING WORKBENCH</div><div className="brand-caption">PERSONAL STUDY SYSTEM</div></div>
+        </div>
+        <div className="sidebar-label">WORKSPACE</div>
+        <nav className="side-nav" aria-label="主导航">
+          {sections.map((item) => (
+            <button key={item.id} className={"nav-item " + (active === item.id ? "active" : "")}
+              aria-current={active === item.id ? "page" : undefined} onClick={() => navigate(item.id)}>
+              <span className="nav-icon" aria-hidden="true">{item.icon}</span>
+              <span className="nav-copy"><span>{item.label}</span><small>{item.en}</small></span>
+            </button>
+          ))}
+        </nav>
+
+      </aside>
+      <div className="app-main">
+        <div className="app-topbar">
+          <button className="sidebar-toggle" aria-controls="sidebar" aria-expanded={!collapsed} aria-label={collapsed?"展开侧栏":"收起侧栏"} title={collapsed?"展开侧栏":"收起侧栏"} onClick={toggle}>☰</button>
+          <div className="breadcrumb">LEARNING WORKBENCH <span>/</span> {activeSection.en.toUpperCase()}</div>
+
+        </div>
+        {active === "notebook" ? <DocumentEditor /> : active === "academy" ? <Academy start={id=>{sessionStorage.setItem("newCourse",id);setActive("workbench")}} /> : active === "classroom" ? <Classroom onOpenNotebook={() => navigate("notebook")} onOpenAcademy={() => navigate("academy")} /> : active === "workbench" ? <StudyWorkbench onOpenNotebook={() => navigate("notebook")} onOpenAcademy={() => navigate("academy")} /> : active === "japanese" ? <JapaneseCourse /> : active === "home" ? (
+          <Overview openMath={() => navigate("workbench")} openJapanese={() => navigate("japanese")} openAcademy={() => navigate("academy")} />
+        ) : (
+          <main className="module-placeholder">
+
+            <div className="placeholder-icon">{activeSection.icon}</div><small>待开发</small>
+            <h1>{activeSection.label}</h1><p className="placeholder-en">{activeSection.en}</p>
+
+
+            <button className="welcome-action" onClick={() => navigate("notebook")}>数学笔记 <span>→</span></button>
+          </main>
+        )}
+      </div>
+    </div>
   );
 }
 

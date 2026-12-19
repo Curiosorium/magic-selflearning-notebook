@@ -1,0 +1,93 @@
+.study-kit {
+  font-size: 13px;
+  line-height: 1.75;
+  color: #393939;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.study-kit.planner {
+  margin: 0 0 22px;
+  background: #f4f4f4;
+  border: 1px solid #dddddd;
+  border-radius: 12px;
+  padding: 15px 20px;
+}
+.study-kit summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 6px 0;
+}
+.study-kit details {
+  border-top: 1px solid #e1e1e1;
+  padding: 5px 0;
+}
+.study-kit label {
+  display: block;
+  margin: 6px 0;
+}
+.study-kit :is(input:not([type="checkbox"]), select, textarea, button) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid #d5d5d5;
+  padding: 7px 9px;
+  border-radius: 6px;
+  margin: 6px 0;
+  box-sizing: border-box;
+}
+.study-kit button {
+  cursor: pointer;
+  width: auto;
+}
+.study-kit button.primary {
+  background: #363636;
+  color: white;
+  padding: 9px 16px;
+}
+.study-kit button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.study-kit [role="alert"] {
+  color: #424242;
+}
+.study-kit pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.lecture {
+  line-height: 1.8;
+  overflow-x: auto;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  font-size: 14px;
+}
+.lecture .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0;
+}
+.lecture pre {
+  overflow: auto;
+  background: #f6f6f6;
+  padding: 10px;
+}
+.study-controls {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: end;
+}
+.study-controls > * {
+  flex: 1 1 125px;
+  min-width: 0;
+}
+.study-kit .study-controls button {
+  flex: 0 0 auto;
+}
+.study-kit.tutor {
+  margin: 12px 0;
+}

@@ -20,6 +20,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 from . import DEMO_VERSION
+from . import tutor, local_notes
+from .academy import AcademyService
 from .service import MAX_BYTES, Conflict, DocumentService
 
 REPO = Path(__file__).resolve().parents[1]
@@ -30,6 +32,8 @@ class WorkbenchServer(ThreadingHTTPServer):
 
     def __init__(self, address, service, *, compute=True, token=""):
         self.service = service
+        self.academy = AcademyService(service.store.root)
+        self.notes = local_notes.Notes(service.store.root.resolve())
         self.compute = compute
         self.token = token
         self.session_token = secrets.token_urlsafe(32)
@@ -109,6 +113,16 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, self.server.service.read())
             elif parsed.path == "/api/history":
                 self.reply(200, self.server.service.history())
+            elif parsed.path == "/api/tutor/history":
+                query = parse_qs(parsed.query)
+                self.reply(200, self.server.academy.tutor_history(query["course"][0], query["day"][0]))
+            elif parsed.path == "/api/tutor/providers":
+                self.reply(200, tutor.providers())
+            elif parsed.path == "/api/academy/courses":
+                self.reply(200, self.server.academy.list_courses())
+            elif parsed.path == "/api/academy/course":
+                course_id = parse_qs(parsed.query).get("id", [""])[0]
+                self.reply(200, self.server.academy.get_course(course_id))
             elif parsed.path == "/api/backup":
                 self.reply(
                     200,
@@ -191,6 +205,12 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authorized():
                 self.reply(401, {"error": "Authentication required"})
                 return
+            if route == "/api/academy/import-syllabus-pdf":
+                if self.headers.get_content_type() != "application/pdf":
+                    raise ValueError("Expected application/pdf")
+                course_id = self.headers.get("X-Course-Id", "")
+                self.reply(200, self.server.academy.import_syllabus_pdf(course_id, content))
+                return
             if route == "/api/upload":
                 if self.headers.get_content_type() != "application/octet-stream":
                     raise ValueError("Expected binary upload")
@@ -206,10 +226,32 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(content)
             if not isinstance(payload, dict):
                 raise TypeError("Expected object")
-            if route == "/api/document":
+            if route.startswith("/api/notes/"):
+                if (self.server.server_address[0] not in ("127.0.0.1", "::1")
+                        or self.client_address[0] not in ("127.0.0.1", "::1")
+                        or not origin or urlparse(origin).hostname not in ("localhost", "127.0.0.1", "::1")):
+                    self.reply(403, {"error": "仅限本机使用"})
+                    return
+                self.reply(200, self.server.notes.run(route.split("/")[-1], payload))
+            elif route == "/api/tutor":
+                self.reply(200, tutor.respond(payload))
+            elif route == "/api/tutor/history":
+                self.reply(201, self.server.academy.tutor_history(payload["courseId"], payload["dayId"], payload))
+            elif route == "/api/document":
                 self.reply(200, self.server.service.save(payload))
             elif route == "/api/restore":
                 self.reply(200, self.server.service.restore(payload))
+            elif route == "/api/academy/courses":
+                self.reply(201, self.server.academy.create_course(payload))
+            elif route == "/api/academy/course":
+                self.reply(200, self.server.academy.update_course(payload))
+            elif route == "/api/academy/archive":
+                course_id = payload.get("id", "")
+                self.reply(200, self.server.academy.archive_course(course_id))
+            elif route == "/api/academy/import-syllabus":
+                course_id = payload.get("id", "")
+                source_text = payload.get("text", "")
+                self.reply(200, self.server.academy.import_syllabus(course_id, source_text))
             elif route == "/api/run":
                 self.run_code(payload)
             else:
@@ -244,7 +286,8 @@ class Handler(BaseHTTPRequestHandler):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return 409, {"error": "另一个会话正在执行计算。"}
-            environment = os.environ.copy()
+            environment = {k: v for k, v in os.environ.items()
+                           if not k.startswith("MATHNB_")}
             environment["PYTHONPATH"] = os.pathsep.join(
                 [str(REPO / "mathnb"), str(REPO), environment.get("PYTHONPATH", "")]
             )
@@ -285,6 +328,7 @@ def main():
     parser.add_argument("--port", type=int, default=2730)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--no-compute", action="store_true")
+    parser.add_argument("--daily-course", action="store_true")
     args = parser.parse_args()
     token = os.environ.get("MATHNB_ACCESS_TOKEN", "")
     if args.host not in ("127.0.0.1", "localhost", "::1") and not token:
@@ -297,6 +341,8 @@ def main():
         compute=not args.no_compute,
         token=token,
     )
+    if args.daily_course:
+        server.academy.ensure_daily_course()
     print(
         f"Math Notebook document server ready on port {server.server_port}; compute {'disabled' if args.no_compute else 'on demand'}",
         flush=True,
